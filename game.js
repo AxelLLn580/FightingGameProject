@@ -261,7 +261,7 @@ function boot() {
     box(left - 2, 459, 156, 26, "#111827");
     box(left, 461, 152, 22, color);
     bar(left + 3, 464, 146, 16, value / 100, color, reverse);
-    label(String(value), center, 478, 16, "#f5f7ff", "center");
+    label(String(value), center + (reverse ? -89 : 89), 482, 32, "#f5f7ff", reverse ? "right" : "left");
     ctx.restore();
   }
   function strokePath(points, color, width) {
