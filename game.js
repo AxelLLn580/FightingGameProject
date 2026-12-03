@@ -418,8 +418,6 @@ function boot() {
       const x = right ? 590 : 40;
       label(right ? (training ? "DUMMY" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
-      bar(x, 77, 330, 6, player.meter / 100, "#f9d780", right);
-      label(`METER ${player.meter}`, right ? 920 : 40, 104, 13, "#f9d780", right ? "right" : "left");
       drawRevGauge(right ? WIDTH - 110 : 110, player.color, right, 0, 0);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
