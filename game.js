@@ -11,13 +11,15 @@ const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const GRAVITY = 0.62;
 const moves = {
-  light: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1 },
-  heavy: { startup: 9, active: 5, total: 28, range: 105, damage: 25, stun: 24, rank: 2 },
-  launcher: { startup: 8, active: 5, total: 30, range: 96, damage: 20, stun: 37, rank: 3 },
+  lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1 },
+  lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, kick: true },
+  heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3 },
+  heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, kick: true },
+  spc: { startup: 8, active: 5, total: 30, range: 100, damage: 20, stun: 37, rank: 5 },
 };
 const bindings = [
-  { left: "KeyA", right: "KeyD", jump: "KeyW", guard: "KeyS", light: "KeyF", heavy: "KeyG", launcher: "KeyH", cancel: "KeyJ" },
-  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", guard: "ArrowDown", light: "KeyI", heavy: "KeyO", launcher: "KeyP", cancel: "BracketLeft" },
+  { left: "KeyA", right: "KeyD", jump: "KeyW", guard: "KeyS", lightPunch: "KeyF", heavyPunch: "KeyG", lightKick: "KeyH", heavyKick: "KeyJ", spc: "KeyK" },
+  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", guard: "ArrowDown", lightPunch: "KeyI", heavyPunch: "KeyO", lightKick: "KeyP", heavyKick: "BracketLeft", spc: "BracketRight" },
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
@@ -37,8 +39,8 @@ function cameraView([one, two], previousZoom, elapsed) {
   return { zoom, center };
 }
 
-function fighter(x, color, facing, boxer = false) {
-  return { x, y: FLOOR, vy: 0, color, facing, boxer, health: MAX_HEALTH, meter: 50,
+function fighter(x, color, facing) {
+  return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
     stun: 0, attack: null, guard: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null };
 }
@@ -55,13 +57,14 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (!player.attack && grounded(player) && !player.stun && opponent.x !== player.x) {
     player.facing = Math.sign(opponent.x - player.x);
   }
+  const wantsCancel = pressed.has(controls.spc) && held.has(controls.guard);
   for (const name of Object.keys(moves)) {
-    if (pressed.has(controls[name])) player.buffer = { name, frames: 9 };
+    if (pressed.has(controls[name]) && !(name === "spc" && wantsCancel)) player.buffer = { name, frames: 9 };
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
   if (player.stun) return;
 
-  if (pressed.has(controls.cancel) && player.attack?.hit && player.meter >= CANCEL_COST) {
+  if (wantsCancel && player.attack?.hit && player.meter >= CANCEL_COST) {
     player.meter -= CANCEL_COST;
     player.attack = null;
     player.cancelFlash = 13;
@@ -72,8 +75,8 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const { name } = player.buffer;
     const move = moves[name];
     const chain = player.attack?.hit && (move.rank > player.attack.move.rank
-      || (player.attack.name === "launcher" && name !== "launcher" && !grounded(player)));
-    if ((!player.attack || chain) && (name !== "launcher" || grounded(player))) {
+      || (player.attack.name === "spc" && name !== "spc" && !grounded(player)));
+    if ((!player.attack || chain) && (name !== "spc" || grounded(player))) {
       player.attack = { name, move, age: 0, hit: false, spent: false };
       player.buffer = null;
     }
@@ -117,8 +120,8 @@ function resolveHit({ from, to, attack, blocked }) {
   to.attack = null;
   to.guard = false;
   to.stun = move.stun;
-  to.x += from.facing * 11;
-  if (name === "launcher") {
+  to.x += from.facing * 6;
+  if (name === "spc") {
     to.vy = -13;
     from.vy = -12;
   } else if (!grounded(to)) {
@@ -183,7 +186,7 @@ function boot() {
   let zoom;
 
   function reset() {
-    players = [fighter(STAGE_WIDTH / 2 - 23, "#72b9ff", 1, true), fighter(STAGE_WIDTH / 2 + 23, "#ffab67", -1)];
+    players = [fighter(STAGE_WIDTH / 2 - 23, "#72b9ff", 1), fighter(STAGE_WIDTH / 2 + 23, "#ffab67", -1)];
     zoom = MAX_ZOOM;
     held.clear();
     pressed.clear();
@@ -241,88 +244,16 @@ function boot() {
     ctx.closePath();
     ctx.fill();
   }
-  function oval(x, y, radiusX, radiusY, color, outline = false) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
-    if (outline) {
-      ctx.strokeStyle = "#141b2b";
-      ctx.lineWidth = 4;
-      ctx.stroke();
-    }
-    ctx.fill();
-  }
-  function drawMuscle(start, end, upper, lower, color, highlight) {
-    ctx.save();
-    ctx.translate(...start);
-    const dx = end[0] - start[0];
-    const dy = end[1] - start[1];
-    const length = Math.hypot(dx, dy);
-    ctx.rotate(Math.atan2(dy, dx));
-    ctx.beginPath();
-    ctx.moveTo(-2, -upper * 0.72);
-    ctx.bezierCurveTo(length * 0.3, -upper * 1.2, length * 0.63, -upper * 0.8, length, -lower);
-    ctx.quadraticCurveTo(length + lower, 0, length, lower);
-    ctx.bezierCurveTo(length * 0.5, upper * 0.82, 1, upper * 1.25, -3, upper * 0.6);
-    ctx.quadraticCurveTo(-upper, 0, -2, -upper * 0.72);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "#141b2b";
-    ctx.lineWidth = 2.4;
-    ctx.fill();
-    ctx.stroke();
-    strokePath([[length * 0.15, -upper * 0.55], [length * 0.4, -upper * 0.62],
-      [length * 0.72, -lower * 0.63]], highlight, 2.4);
-    ctx.restore();
-  }
-  function drawBoxerBody(hip, shoulder, head) {
-    const [hx, hy] = hip;
-    const [sx, sy] = shoulder;
-    const [x, y] = head;
-    polygon([[sx - 19, sy - 7], [sx + 12, sy - 8], [sx + 21, sy + 4],
-      [hx + 16, hy + 4], [hx - 17, hy + 4], [sx - 23, sy + 7]], "#141b2b");
-    polygon([[sx - 16, sy - 5], [sx + 10, sy - 6], [sx + 17, sy + 4],
-      [hx + 13, hy + 1], [hx - 14, hy + 1], [sx - 19, sy + 7]], "#3676c6");
-    polygon([[sx - 16, sy + 1], [sx - 6, sy + 10], [hx + 10, hy - 6],
-      [hx + 13, hy + 1], [hx - 14, hy + 1]], "#214880");
-    polygon([[sx - 12, sy - 6], [sx + 9, sy - 7], [sx + 8, sy + 1],
-      [sx + 2, sy + 7], [sx - 6, sy + 3]], "#a66a53");
-    strokePath([[sx - 13, sy - 4], [sx - 6, sy + 3], [sx + 2, sy + 7], [sx + 8, sy + 2]], "#a3d4ff", 2);
-    strokePath([[sx - 12, sy + 13], [sx - 7, sy + 17], [hx - 8, hy - 6]], "#5899dc", 2);
-    inkPath([[hx - 15, hy], [hx + 15, hy]], "#edf1ff", 6);
-    box(hx - 4, hy - 2, 8, 4, "#31598a");
-
-    const face = [[x - 10, y - 10], [x - 5, y - 16], [x + 4, y - 16],
-      [x + 10, y - 11], [x + 10, y - 4], [x + 14, y + 1], [x + 10, y + 3],
-      [x + 10, y + 9], [x + 5, y + 13], [x - 3, y + 12], [x - 9, y + 7]];
-    polygon(face, "#c08460");
-    strokePath([...face, face[0]], "#141b2b", 2);
-    polygon([[x - 7, y + 1], [x, y + 4], [x + 8, y + 3], [x + 10, y + 9],
-      [x + 5, y + 12], [x - 3, y + 11], [x - 8, y + 6]], "#895344");
-    polygon([[x - 10, y - 10], [x - 5, y - 16], [x + 4, y - 16],
-      [x + 10, y - 11], [x + 3, y - 10], [x - 5, y - 10], [x - 8, y - 4]], "#261d29");
-    oval(x - 8, y + 1, 3.2, 4, "#a66a53", true);
-    polygon([[x + 1, y - 4], [x + 9, y - 5], [x + 7, y - 2], [x + 3, y - 2]], "#ffefde");
-    strokePath([[x, y - 5], [x + 8, y - 6]], "#33212d", 2);
-    box(x + 6, y - 4, 1.5, 2, "#241c27");
-    strokePath([[x + 4, y + 7], [x + 9, y + 6]], "#422732", 1.7);
-  }
-  function drawBoxerGlove(elbow, hand) {
-    const [x, y] = hand;
-    strokePath([[x + (elbow[0] - x) * 0.34, y + (elbow[1] - y) * 0.34], hand], "#f1e9dc", 10);
-    oval(x, y, 10, 9, "#c73646", true);
-    oval(x - 4, y + 4, 4, 3.5, "#982a43");
-    strokePath([[x - 2, y - 5], [x + 3, y - 6], [x + 6, y - 4]], "#ff7b72", 2);
-  }
   function drawFighter(player) {
-    const { x, y, color, facing, boxer, attack, stun, guard, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
+    const { x, y, color, facing, attack, stun, guard, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
     const airborne = !grounded(player);
     const moving = attack || guard || stun || airborne ? 0 : walkBlend;
-    const breath = Math.sin(idlePhase) * (boxer ? 1.8 : 1);
+    const breath = Math.sin(idlePhase);
     const stride = Math.sin(walkPhase);
     const anticipation = attack && attack.age < attack.move.startup ? attack.age / attack.move.startup : 0;
     const release = attack && attack.age >= attack.move.startup
       ? Math.max(0, 1 - (attack.age - attack.move.startup) / (attack.move.active + 7)) : 0;
-    const hip = [0, (boxer ? -48 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
+    const hip = [0, -43 + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
     const lean = stun && !guard ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
@@ -339,72 +270,44 @@ function boot() {
       ctx.arc(0, -46, 55 + (13 - cancelFlash) * 2, 0, Math.PI * 2);
       ctx.stroke();
     }
+    const kick = attack?.move.kick;
     if (release > 0.45) {
-      const reach = attack.name === "light" ? 56 : 76;
-      const height = attack.name === "launcher" ? -41 : 2;
+      const reach = attack.move.rank < 3 ? 56 : 76;
+      const height = attack.name === "spc" ? -41 : kick ? 31 : 2;
+      const origin = shoulder[1] + (kick ? 28 : 0);
       ctx.globalAlpha = release * 0.55;
-      polygon([[15, shoulder[1] + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, shoulder[1] - 5]], color);
+      polygon([[15, origin + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, origin - 5]], color);
       ctx.globalAlpha = 1;
     }
-    const shadow = "#ba6445";
-    const boxerArms = [];
+    const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
     for (const side of [-1, 1]) {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
       const foot = [side * 12 * (1 - moving) + swing * 24, -4 - lift - (airborne ? (side === 1 ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + 5 + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
-      const limb = side === -1 ? shadow : color;
-      if (boxer) {
-        const thigh = [hip[0] + side * 7, hip[1] + 3];
-        const hem = [thigh[0] + (knee[0] - thigh[0]) * 0.65, thigh[1] + (knee[1] - thigh[1]) * 0.65];
-        const skin = side === 1 ? "#b67653" : "#805049";
-        const light = side === 1 ? "#d89871" : "#a16858";
-        drawMuscle(knee, foot, 6.5, 3.8, skin, light);
-        drawMuscle(thigh, knee, 8, 5, skin, light);
-        drawMuscle(thigh, hem, 9.5, 8, side === 1 ? "#3676c6" : "#214880", "#79b4f4");
-        const [fx, fy] = foot;
-        polygon([[fx - 6, fy - 11], [fx + 4, fy - 11], [fx + 5, fy - 4], [fx + 12, fy - 2],
-          [fx + 13, fy + 3], [fx - 6, fy + 3]], "#141b2b");
-        polygon([[fx - 4, fy - 9], [fx + 2, fy - 9], [fx + 4, fy - 3], [fx + 10, fy],
-          [fx - 4, fy]], "#344961");
-        for (let lace = -7; lace <= -3; lace += 2) {
-          strokePath([[fx - 1, fy + lace], [fx + 3, fy + lace + 1]], "#acbfd5", 1.2);
-        }
-      } else {
-        inkPath([hip, knee, foot, [foot[0] + 7, foot[1]]], limb, 7);
+      if (side === 1 && kick) {
+        const heavy = attack.name === "heavyKick";
+        foot[0] += (heavy ? 48 : 35) * release - 11 * anticipation;
+        foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
+        knee[0] += 20 * release + 9 * anticipation;
+        knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
+      const limb = side === -1 ? shadow : color;
+      inkPath([hip, knee, foot, [foot[0] + 7, foot[1]]], limb, 7);
 
       let elbow = [shoulder[0] + side * 8 - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + 12 + side * 7 - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
-      if (boxer) {
-        elbow = [shoulder[0] + side * 9 - swing * 5, shoulder[1] + 17];
-        hand = [shoulder[0] + 19 + side * 6 - swing * 6, shoulder[1] - 5 + side * 4 + breath];
-      }
       if (guard) {
         elbow = [shoulder[0] + 10, shoulder[1] + 13];
         hand = [shoulder[0] + 23 + side * 3, shoulder[1] - 8 + side * 5];
-      } else if (side === 1 && attack) {
-        const raised = attack.name === "launcher";
+      } else if (side === 1 && attack && !kick) {
+        const raised = attack.name === "spc";
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
-        hand = [hand[0] - 29 * anticipation + (attack.name === "light" ? 26 : 38) * release,
+        hand = [hand[0] - 29 * anticipation + (attack.name === "lightPunch" ? 26 : 38) * release,
           hand[1] + 10 * anticipation - (raised ? 44 : 4) * release];
       }
-      if (boxer) boxerArms.push({ elbow, hand, side });
-      else inkPath([shoulder, elbow, hand], limb, 7);
-    }
-    if (boxer) {
-      drawBoxerBody(hip, shoulder, head);
-      for (const { elbow, hand, side } of boxerArms) {
-        const arm = [shoulder[0] + side * 13, shoulder[1] + 3];
-        const skin = side === 1 ? "#b67653" : "#805049";
-        const light = side === 1 ? "#d89871" : "#a16858";
-        drawMuscle(elbow, hand, 7, 4.5, skin, light);
-        drawMuscle(arm, elbow, 9, 5, skin, light);
-        drawBoxerGlove(elbow, hand);
-      }
-      ctx.restore();
-      return;
+      inkPath([shoulder, elbow, hand], limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
     ctx.fillStyle = color;
@@ -422,9 +325,9 @@ function boot() {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(direction, 1);
-    ctx.rotate(name === "launcher" ? -0.85 : -0.18);
+    ctx.rotate(name === "spc" ? -0.85 : -0.18);
     ctx.globalAlpha = frames / 12;
-    const size = 17 + (12 - frames) * 3 + (name === "light" ? 0 : 9);
+    const size = 17 + (12 - frames) * 3 + (moves[name].rank < 3 ? 0 : 9);
     const points = [[-1, 0], [-size, -size * 0.4], [-size * 0.18, -size * 0.18],
       [size * 0.6, -size], [size * 0.38, -size * 0.18], [size * 1.4, 0],
       [size * 0.28, size * 0.18], [size * 0.7, size * 0.85], [-size * 0.2, size * 0.24], [-size * 0.65, size * 0.55]];

@@ -9,9 +9,10 @@ Open `index.html` in a desktop browser. Practice mode starts you next to a stati
 | Move | A / D | Left / Right |
 | Jump | W | Up |
 | Guard | S | Down |
-| Light | F | I |
-| Heavy | G | O |
-| Launcher | H | P |
-| Meter cancel | J | [ |
+| Light punch | F | I |
+| Heavy punch | G | O |
+| Light kick | H | P |
+| Heavy kick | J | [ |
+| SPC | K | ] |
 
-Try **light → heavy → launcher → air light → air heavy**. Press each input as the previous strike connects. The launcher sends both fighters airborne. After a hit, spend 50 meter to end your current move early and start a new chain. Consecutive hits deal progressively less damage.
+Try **light punch → light kick → heavy punch → heavy kick → SPC → air light punch → air heavy punch**. Press each input as the previous strike connects. SPC launches both fighters when used on the ground. After landing a hit, hold guard and tap SPC to spend 50 meter and end your move early, then release guard to continue the combo. Consecutive hits deal progressively less damage.
