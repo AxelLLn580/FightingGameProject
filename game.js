@@ -83,7 +83,8 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (player.attack || player.crouching) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
-  player.x += direction * (grounded(player) ? 4.8 : 3.5);
+  const walkSpeed = direction === -player.facing ? 3.6 : 4.8;
+  player.x += direction * (grounded(player) ? walkSpeed : 3.5);
   if (grounded(player) && pressed.has(controls.jump)) player.vy = -12;
   return direction;
 }
