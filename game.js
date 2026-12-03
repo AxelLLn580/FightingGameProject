@@ -226,6 +226,44 @@ function boot() {
     box(x, y, width, height, "#384455");
     box(reverse ? x + width * (1 - fraction) : x, y, width * fraction, height, color);
   }
+  function drawRevGauge(center, color, reverse, percent, value) {
+    const base = 451;
+    const radius = 53;
+    const start = Math.PI * 1.1;
+    const end = Math.PI * 1.9;
+    const fraction = percent / 100;
+    ctx.save();
+    for (const [width, paint] of [[17, "#111827"], [13, "#566681"], [9, "#222d44"]]) {
+      ctx.strokeStyle = paint;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.arc(center, base, radius, start, end);
+      ctx.stroke();
+    }
+    if (fraction > 0) {
+      const origin = reverse ? end : start;
+      const sweep = (end - start) * fraction * (reverse ? -1 : 1);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(center, base, radius, origin, origin + sweep, reverse);
+      ctx.stroke();
+    }
+    for (let mark = 0; mark <= 4; mark++) {
+      const angle = start + (end - start) * mark / 4;
+      const point = (r) => [center + Math.cos(angle) * r, base + Math.sin(angle) * r];
+      strokePath([point(49), point(57)], color, mark === 2 ? 2 : 1);
+    }
+    label("REV", center, 422, 12, color, "center");
+    label(`${percent}%`, center, 448, 25, "#f5f7ff", "center");
+
+    const left = center - 76;
+    box(left - 2, 459, 156, 26, "#111827");
+    box(left, 461, 152, 22, color);
+    bar(left + 3, 464, 146, 16, value / 100, color, reverse);
+    label(String(value), center, 478, 16, "#f5f7ff", "center");
+    ctx.restore();
+  }
   function strokePath(points, color, width) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -382,6 +420,7 @@ function boot() {
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
       bar(x, 77, 330, 6, player.meter / 100, "#f9d780", right);
       label(`METER ${player.meter}`, right ? 920 : 40, 104, 13, "#f9d780", right ? "right" : "left");
+      drawRevGauge(right ? WIDTH - 110 : 110, player.color, right, 0, 0);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
     label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
