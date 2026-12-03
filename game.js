@@ -11,15 +11,14 @@ const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const GRAVITY = 0.62;
 const moves = {
-  lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1 },
-  lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, kick: true },
-  heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3 },
-  heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, kick: true },
-  spc: { startup: 8, active: 5, total: 30, range: 100, damage: 20, stun: 37, rank: 5 },
+  lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
+  lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, height: "low", kick: true },
+  heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3, height: "mid" },
+  heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", kick: true },
 };
 const bindings = [
-  { left: "KeyA", right: "KeyD", jump: "KeyW", guard: "KeyS", lightPunch: "KeyF", heavyPunch: "KeyG", lightKick: "KeyH", heavyKick: "KeyJ", spc: "KeyK" },
-  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", guard: "ArrowDown", lightPunch: "KeyI", heavyPunch: "KeyO", lightKick: "KeyP", heavyKick: "BracketLeft", spc: "BracketRight" },
+  { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyF", heavyPunch: "KeyG", lightKick: "KeyH", heavyKick: "KeyJ", spc: "KeyK" },
+  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "KeyI", heavyPunch: "KeyO", lightKick: "KeyP", heavyKick: "BracketLeft", spc: "BracketRight" },
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
@@ -41,12 +40,14 @@ function cameraView([one, two], previousZoom, elapsed) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, attack: null, guard: false, combo: 0, buffer: null, cancelFlash: 0,
+    stun: 0, blockstun: false, attack: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null };
 }
 
 function updateFighter(player, opponent, controls, held, pressed) {
   player.stun = Math.max(0, player.stun - 1);
+  if (!player.stun) player.blockstun = false;
+  player.crouching = grounded(player) && held.has(controls.down);
   player.cancelFlash = Math.max(0, player.cancelFlash - 1);
   if (player.impact && --player.impact.frames === 0) player.impact = null;
 
@@ -57,9 +58,9 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (!player.attack && grounded(player) && !player.stun && opponent.x !== player.x) {
     player.facing = Math.sign(opponent.x - player.x);
   }
-  const wantsCancel = pressed.has(controls.spc) && held.has(controls.guard);
+  const wantsCancel = pressed.has(controls.spc) && held.has(controls.down);
   for (const name of Object.keys(moves)) {
-    if (pressed.has(controls[name]) && !(name === "spc" && wantsCancel)) player.buffer = { name, frames: 9 };
+    if (pressed.has(controls[name])) player.buffer = { name, frames: 9 };
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
   if (player.stun) return;
@@ -70,18 +71,16 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.cancelFlash = 13;
   }
 
-  player.guard = grounded(player) && !player.attack && held.has(controls.guard);
-  if (player.buffer && !player.guard) {
+  if (player.buffer) {
     const { name } = player.buffer;
     const move = moves[name];
-    const chain = player.attack?.hit && (move.rank > player.attack.move.rank
-      || (player.attack.name === "spc" && name !== "spc" && !grounded(player)));
-    if ((!player.attack || chain) && (name !== "spc" || grounded(player))) {
+    const chain = player.attack?.hit && move.rank > player.attack.move.rank;
+    if (!player.attack || chain) {
       player.attack = { name, move, age: 0, hit: false, spent: false };
       player.buffer = null;
     }
   }
-  if (player.attack || player.guard) return;
+  if (player.attack || player.crouching) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
   player.x += direction * (grounded(player) ? 4.8 : 3.5);
@@ -93,21 +92,27 @@ function active(attack) {
   return attack && attack.age >= attack.move.startup && attack.age < attack.move.startup + attack.move.active;
 }
 
-function contact(from, to) {
+function contact(from, to, controls, held) {
   const attack = from.attack;
   if (!active(attack) || attack.spent) return null;
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
   attack.spent = true;
-  return { from, to, attack, blocked: to.guard };
+  const back = to.x >= from.x ? controls.right : controls.left;
+  const forward = back === controls.right ? controls.left : controls.right;
+  const blocked = grounded(to) && !to.attack && (!to.stun || to.blockstun)
+    && held.has(back) && !held.has(forward) && to.crouching === (attack.move.height === "low");
+  return { from, to, attack, blocked };
 }
 
 function resolveHit({ from, to, attack, blocked }) {
   const { move, name } = attack;
-  to.impact = { frames: 12, x: to.x - from.facing * 15, y: to.y - 58, direction: from.facing, name, blocked };
+  to.impact = { frames: 12, x: to.x - from.facing * 15,
+    y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction: from.facing, name, blocked };
   if (blocked) {
     from.combo = 0;
     to.stun = 10;
+    to.blockstun = true;
     to.x += from.facing * 20;
     return;
   }
@@ -118,13 +123,10 @@ function resolveHit({ from, to, attack, blocked }) {
   to.meter = Math.min(100, to.meter + 5);
   to.health = Math.max(0, to.health - Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
   to.attack = null;
-  to.guard = false;
+  to.blockstun = false;
   to.stun = move.stun;
   to.x += from.facing * 6;
-  if (name === "spc") {
-    to.vy = -13;
-    from.vy = -12;
-  } else if (!grounded(to)) {
+  if (!grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
 }
@@ -132,10 +134,10 @@ function resolveHit({ from, to, attack, blocked }) {
 function step(players, held, pressed, training) {
   const [one, two] = players;
   const startingX = players.map((player) => player.x);
-  const idle = new Set();
+  const playerTwoHeld = training ? new Set() : held;
   const movement = [
     updateFighter(one, two, bindings[0], held, pressed),
-    updateFighter(two, one, bindings[1], training ? idle : held, training ? idle : pressed),
+    updateFighter(two, one, bindings[1], playerTwoHeld, training ? playerTwoHeld : pressed),
   ];
   if (!two.stun) one.combo = 0;
   if (!one.stun) two.combo = 0;
@@ -164,7 +166,7 @@ function step(players, held, pressed, training) {
   });
 
   // Capture both contacts before applying stun so simultaneous strikes can trade.
-  const hits = [contact(one, two), contact(two, one)];
+  const hits = [contact(one, two, bindings[1], playerTwoHeld), contact(two, one, bindings[0], held)];
   for (const hit of hits) {
     if (hit) resolveHit(hit);
   }
@@ -245,16 +247,16 @@ function boot() {
     ctx.fill();
   }
   function drawFighter(player) {
-    const { x, y, color, facing, attack, stun, guard, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
+    const { x, y, color, facing, attack, stun, blockstun, crouching, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
     const airborne = !grounded(player);
-    const moving = attack || guard || stun || airborne ? 0 : walkBlend;
+    const moving = attack || crouching || stun || airborne ? 0 : walkBlend;
     const breath = Math.sin(idlePhase);
     const stride = Math.sin(walkPhase);
     const anticipation = attack && attack.age < attack.move.startup ? attack.age / attack.move.startup : 0;
     const release = attack && attack.age >= attack.move.startup
       ? Math.max(0, 1 - (attack.age - attack.move.startup) / (attack.move.active + 7)) : 0;
-    const hip = [0, -43 + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
-    const lean = stun && !guard ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
+    const hip = [crouching ? -4 : 0, (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
+    const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
 
@@ -273,7 +275,7 @@ function boot() {
     const kick = attack?.move.kick;
     if (release > 0.45) {
       const reach = attack.move.rank < 3 ? 56 : 76;
-      const height = attack.name === "spc" ? -41 : kick ? 31 : 2;
+      const height = attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
       ctx.globalAlpha = release * 0.55;
       polygon([[15, origin + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, origin - 5]], color);
@@ -285,7 +287,7 @@ function boot() {
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
       const foot = [side * 12 * (1 - moving) + swing * 24, -4 - lift - (airborne ? (side === 1 ? 13 : 6) : 0)];
-      const knee = [foot[0] * 0.55 + 5 + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
+      const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
       if (side === 1 && kick) {
         const heavy = attack.name === "heavyKick";
         foot[0] += (heavy ? 48 : 35) * release - 11 * anticipation;
@@ -298,14 +300,10 @@ function boot() {
 
       let elbow = [shoulder[0] + side * 8 - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + 12 + side * 7 - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
-      if (guard) {
-        elbow = [shoulder[0] + 10, shoulder[1] + 13];
-        hand = [shoulder[0] + 23 + side * 3, shoulder[1] - 8 + side * 5];
-      } else if (side === 1 && attack && !kick) {
-        const raised = attack.name === "spc";
+      if (side === 1 && attack && !kick) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (attack.name === "lightPunch" ? 26 : 38) * release,
-          hand[1] + 10 * anticipation - (raised ? 44 : 4) * release];
+          hand[1] + 10 * anticipation - 4 * release];
       }
       inkPath([shoulder, elbow, hand], limb, 7);
     }
@@ -325,7 +323,7 @@ function boot() {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(direction, 1);
-    ctx.rotate(name === "spc" ? -0.85 : -0.18);
+    ctx.rotate(-0.18);
     ctx.globalAlpha = frames / 12;
     const size = 17 + (12 - frames) * 3 + (moves[name].rank < 3 ? 0 : 9);
     const points = [[-1, 0], [-size, -size * 0.4], [-size * 0.18, -size * 0.18],
