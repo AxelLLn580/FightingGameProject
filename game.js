@@ -17,8 +17,8 @@ const moves = {
   heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", kick: true },
 };
 const bindings = [
-  { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyF", heavyPunch: "KeyG", lightKick: "KeyH", heavyKick: "KeyJ", spc: "KeyK" },
-  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "KeyI", heavyPunch: "KeyO", lightKick: "KeyP", heavyKick: "BracketLeft", spc: "BracketRight" },
+  { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
+  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightKick: "KeyP", heavyKick: "BracketLeft", spc: "BracketRight" },
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;

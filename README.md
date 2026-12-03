@@ -9,11 +9,11 @@ Open `index.html` in a desktop browser. Practice mode starts you next to a stati
 | Move | A / D | Left / Right |
 | Jump | W | Up |
 | Crouch | S | Down |
-| Light punch | F | I |
-| Heavy punch | G | O |
-| Light kick | H | P |
-| Heavy kick | J | [ |
-| SPC | K | ] |
+| Light punch | J | Unassigned |
+| Heavy punch | I | Unassigned |
+| Light kick | K | P |
+| Heavy kick | L | [ |
+| SPC | O | ] |
 
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, light kick hits low, and both heavy attacks hit mid.
 
