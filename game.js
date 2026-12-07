@@ -315,6 +315,7 @@ function boot() {
       ctx.stroke();
     }
     const kick = attack?.move.kick;
+    const kickSide = attack?.name === "lightKick" ? -1 : 1;
     const punchSide = attack?.name === "lightPunch" ? -1 : 1;
     if (release > 0.45) {
       const reach = attack.move.rank < 3 ? 56 : 76;
@@ -326,21 +327,24 @@ function boot() {
     }
     const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
     let rightArm;
+    let rightLeg;
     for (const side of [-1, 1]) {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
       const foot = [side * 12 * (1 - moving) + swing * 24, -4 - lift - (airborne ? (side === 1 ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
-      if (side === 1 && kick) {
+      if (kick && side === kickSide) {
         const heavy = attack.name === "heavyKick";
-        foot[0] += (heavy ? 48 : 35) * release - 11 * anticipation;
+        foot[0] += (heavy ? 48 : 59) * release - 11 * anticipation;
         foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
       const limb = side === -1 ? shadow : color;
-      inkPath([hip, knee, foot, [foot[0] + 7, foot[1]]], limb, 7);
+      const leg = [hip, knee, foot, [foot[0] + 7, foot[1]]];
+      if (side === 1) rightLeg = leg;
+      else inkPath(leg, limb, 7);
 
       const rightArmOffset = side === 1 ? 6 : 0;
       let elbow = [shoulder[0] + side * 8 + rightArmOffset - swing * 11, shoulder[1] + 16];
@@ -355,6 +359,7 @@ function boot() {
       else inkPath(arm, limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
+    inkPath(rightLeg, color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
     ctx.strokeStyle = "#141b2b";
