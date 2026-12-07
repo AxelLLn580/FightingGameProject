@@ -325,6 +325,7 @@ function boot() {
       ctx.globalAlpha = 1;
     }
     const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
+    let rightArm;
     for (const side of [-1, 1]) {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
@@ -349,9 +350,12 @@ function boot() {
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
       }
-      inkPath([shoulder, elbow, hand], limb, 7);
+      const arm = [shoulder, elbow, hand];
+      if (side === 1) rightArm = arm;
+      else inkPath(arm, limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
+    inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
     ctx.strokeStyle = "#141b2b";
     ctx.lineWidth = 4;
