@@ -341,16 +341,15 @@ function boot() {
       const limb = side === -1 ? shadow : color;
       inkPath([hip, knee, foot, [foot[0] + 7, foot[1]]], limb, 7);
 
-      const armRoot = [shoulder[0] + side * 4, shoulder[1] + 2];
-      let elbow = [shoulder[0] + side * 13 - swing * 9, shoulder[1] + 17];
-      let hand = [shoulder[0] + side * 20 - swing * 15,
-        shoulder[1] + (side === -1 ? 1 : 9) + moving * 13 + breath * 1.5];
+      const rightArmOffset = side === 1 ? 6 : 0;
+      let elbow = [shoulder[0] + side * 8 + rightArmOffset - swing * 11, shoulder[1] + 16];
+      let hand = [shoulder[0] + 12 + side * 7 + rightArmOffset - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
       if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
-        hand = [hand[0] - 20 * anticipation + (punchSide === -1 ? 68 : 38) * release,
-          hand[1] + 10 * anticipation - (punchSide === -1 ? 8 : 3) * release];
+        hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
+          hand[1] + 10 * anticipation - 4 * release];
       }
-      inkPath([armRoot, elbow, hand], limb, 7);
+      inkPath([shoulder, elbow, hand], limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
     ctx.fillStyle = color;
