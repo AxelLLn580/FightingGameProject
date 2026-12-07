@@ -6,7 +6,7 @@ const STAGE_EDGE = 100;
 const MAX_FIGHTER_DISTANCE = 500;
 const FLOOR = 407;
 const CAMERA_FLOOR = 421;
-const CAMERA_EDGE_PADDING = 28;
+const CAMERA_EDGE_PADDING = 18;
 const CAMERA_VIEW_WIDTH = MAX_FIGHTER_DISTANCE + CAMERA_EDGE_PADDING * 2;
 const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
@@ -333,12 +333,12 @@ function boot() {
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
       const rear = side === 1;
-      const foot = [(rear ? -22 : 23) * (1 - moving) + swing * 24,
+      const foot = [(rear ? -17 : 15) * (1 - moving) + swing * 24,
         -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
       if (kick && side === kickSide) {
         const heavy = attack.name === "heavyKick";
-        foot[0] += (heavy ? 82 : 24) * release - 11 * anticipation;
+        foot[0] += (heavy ? 77 : 32) * release - 11 * anticipation;
         foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
