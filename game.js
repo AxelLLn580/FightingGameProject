@@ -345,7 +345,8 @@ function boot() {
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
       const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
-      if (rear) inkPath(leg, shadow, 7);
+      const legColor = side === 1 ? shadow : color;
+      if (rear) inkPath(leg, legColor, 7);
       else leadLeg = leg;
 
       const right = side === 1;
@@ -363,7 +364,7 @@ function boot() {
       else inkPath(arm, shadow, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
-    inkPath(leadLeg, color, 7);
+    inkPath(leadLeg, lightKickSide === 1 ? shadow : color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
     ctx.strokeStyle = "#141b2b";
