@@ -3,6 +3,7 @@
 const WIDTH = 960;
 const STAGE_WIDTH = 1800;
 const STAGE_EDGE = 100;
+const MAX_FIGHTER_DISTANCE = 500;
 const FLOOR = 407;
 const CAMERA_FLOOR = 421;
 const MIN_ZOOM = WIDTH / STAGE_WIDTH;
@@ -149,8 +150,19 @@ function step(players, held, pressed, training) {
     player.x = clamp(player.x, STAGE_EDGE, STAGE_WIDTH - STAGE_EDGE);
   }
 
+  const leftIndex = one.x <= two.x ? 0 : 1;
+  const left = players[leftIndex];
+  const right = players[1 - leftIndex];
+  const separation = right.x - left.x;
+  if (separation > MAX_FIGHTER_DISTANCE) {
+    // Share the correction between fighters according to how far each moved outward.
+    const leftRetreat = Math.max(0, startingX[leftIndex] - left.x);
+    const rightRetreat = Math.max(0, right.x - startingX[1 - leftIndex]);
+    left.x += (separation - MAX_FIGHTER_DISTANCE) * leftRetreat / (leftRetreat + rightRetreat);
+    right.x = left.x + MAX_FIGHTER_DISTANCE;
+  }
+
   if (Math.abs(one.y - two.y) < 65 && Math.abs(one.x - two.x) < 46) {
-    const [left, right] = one.x <= two.x ? [one, two] : [two, one];
     left.x = clamp((left.x + right.x) / 2 - 23, STAGE_EDGE, STAGE_WIDTH - STAGE_EDGE - 46);
     right.x = left.x + 46;
   }
