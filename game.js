@@ -6,7 +6,7 @@ const STAGE_EDGE = 100;
 const MAX_FIGHTER_DISTANCE = 500;
 const FLOOR = 407;
 const CAMERA_FLOOR = 421;
-const CAMERA_EDGE_PADDING = 50;
+const CAMERA_EDGE_PADDING = 18;
 const CAMERA_VIEW_WIDTH = MAX_FIGHTER_DISTANCE + CAMERA_EDGE_PADDING * 2;
 const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
@@ -27,7 +27,8 @@ const grounded = (fighter) => fighter.y === FLOOR;
 
 function cameraCenter([one, two]) {
   const halfView = CAMERA_VIEW_WIDTH / 2;
-  return clamp((one.x + two.x) / 2, halfView, STAGE_WIDTH - halfView);
+  const stageInset = STAGE_EDGE - CAMERA_EDGE_PADDING;
+  return clamp((one.x + two.x) / 2, stageInset + halfView, STAGE_WIDTH - stageInset - halfView);
 }
 
 function fighter(x, color, facing) {
