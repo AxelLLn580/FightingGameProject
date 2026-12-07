@@ -343,25 +343,26 @@ function boot() {
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
-      const limb = side === -1 ? shadow : color;
+      const limb = rear ? color : shadow;
       const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
       if (rear) inkPath(leg, shadow, 7);
       else leadLeg = leg;
 
-      const rightArmOffset = side === 1 ? 6 : 0;
-      let elbow = [shoulder[0] + side * 8 + rightArmOffset - swing * 11, shoulder[1] + 16];
-      let hand = [shoulder[0] + 12 + side * 7 + rightArmOffset - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
+      const armRoot = [shoulder[0] + (rear ? -10 : 10), shoulder[1] + 2];
+      let elbow = [armRoot[0] + (rear ? -5 : 7) - swing * 11, shoulder[1] + 16];
+      let hand = [shoulder[0] + (rear ? 7 : 26) - swing * 21,
+        shoulder[1] + (rear ? -2 : 6) + moving * 18 + breath * 1.5];
       if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
       }
-      const arm = [[shoulder[0] + side * 7, shoulder[1] + 2], elbow, hand];
+      const arm = [armRoot, elbow, hand];
       if (side === 1) rightArm = arm;
       else inkPath(arm, limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
-    inkPath([[shoulder[0] - 7, shoulder[1] + 2], [shoulder[0] + 7, shoulder[1] + 2]], color, 7);
+    inkPath([[shoulder[0] - 10, shoulder[1] + 2], [shoulder[0] + 10, shoulder[1] + 2]], color, 7);
     inkPath(leadLeg, color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
