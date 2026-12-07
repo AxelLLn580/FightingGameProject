@@ -6,8 +6,9 @@ const STAGE_EDGE = 100;
 const MAX_FIGHTER_DISTANCE = 500;
 const FLOOR = 407;
 const CAMERA_FLOOR = 421;
-const MIN_ZOOM = WIDTH / STAGE_WIDTH;
-const MAX_ZOOM = 1.7;
+const CAMERA_EDGE_PADDING = 50;
+const CAMERA_VIEW_WIDTH = MAX_FIGHTER_DISTANCE + CAMERA_EDGE_PADDING * 2;
+const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const GRAVITY = 0.62;
@@ -24,19 +25,9 @@ const bindings = [
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
 
-function cameraView([one, two], previousZoom, elapsed) {
-  const left = Math.min(one.x, two.x);
-  const right = Math.max(one.x, two.x);
-  const span = right - left;
-  const headroom = FLOOR - Math.min(one.y, two.y) + 145;
-  const horizontalLimit = WIDTH / (span + 2 * STAGE_EDGE);
-  const verticalLimit = (CAMERA_FLOOR - 90) / headroom;
-  const target = clamp(Math.min(WIDTH / (span + 400), verticalLimit), MIN_ZOOM, MAX_ZOOM);
-  const eased = previousZoom + (target - previousZoom) * (1 - Math.exp(-elapsed / 125));
-  const zoom = clamp(eased, MIN_ZOOM, Math.min(horizontalLimit, verticalLimit, MAX_ZOOM));
-  const halfView = WIDTH / (2 * zoom);
-  const center = clamp((left + right) / 2, halfView, STAGE_WIDTH - halfView);
-  return { zoom, center };
+function cameraCenter([one, two]) {
+  const halfView = CAMERA_VIEW_WIDTH / 2;
+  return clamp((one.x + two.x) / 2, halfView, STAGE_WIDTH - halfView);
 }
 
 function fighter(x, color, facing) {
@@ -198,11 +189,9 @@ function boot() {
   let players;
   let accumulator = 0;
   let previous;
-  let zoom;
 
   function reset() {
     players = [fighter(STAGE_WIDTH / 2 - 23, "#72b9ff", 1), fighter(STAGE_WIDTH / 2 + 23, "#ffab67", -1)];
-    zoom = MAX_ZOOM;
     held.clear();
     pressed.clear();
     accumulator = 0;
@@ -390,15 +379,15 @@ function boot() {
   sky.addColorStop(0.65, "#825e78");
   sky.addColorStop(1, "#ec9e7f");
 
-  function drawDistanceRuler([one, two], view) {
+  function drawDistanceRuler([one, two], centerX) {
     const distance = Math.abs(one.x - two.x);
-    const left = WIDTH / 2 + (Math.min(one.x, two.x) - view.center) * view.zoom;
-    const right = left + distance * view.zoom;
+    const left = WIDTH / 2 + (Math.min(one.x, two.x) - centerX) * CAMERA_ZOOM;
+    const right = left + distance * CAMERA_ZOOM;
     const y = 177;
     const color = "#deeafd";
     strokePath([[left, y], [right, y]], color, 1);
     for (let offset = 50; offset < distance; offset += 50) {
-      const x = left + offset * view.zoom;
+      const x = left + offset * CAMERA_ZOOM;
       strokePath([[x, y], [x, y + (offset % 100 === 0 ? 7 : 4)]], color, 1);
     }
     for (const x of [left, right]) {
@@ -409,13 +398,12 @@ function boot() {
     label(`${distance.toFixed(1)} units`, center, y - 12, 14, color, "center");
   }
 
-  function draw(elapsed) {
-    const view = cameraView(players, zoom, elapsed);
-    zoom = view.zoom;
+  function draw() {
+    const centerX = cameraCenter(players);
     ctx.save();
     ctx.translate(WIDTH / 2, CAMERA_FLOOR);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-view.center, -FLOOR);
+    ctx.scale(CAMERA_ZOOM, CAMERA_ZOOM);
+    ctx.translate(-centerX, -FLOOR);
     box(0, -500, STAGE_WIDTH, FLOOR + 500, sky);
     for (let x = 0; x < STAGE_WIDTH; x += 67) {
       const roof = 305 - (x % 9) * 9;
@@ -445,7 +433,7 @@ function boot() {
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
-    drawDistanceRuler(players, view);
+    drawDistanceRuler(players, centerX);
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
@@ -473,7 +461,7 @@ function boot() {
       pressed.clear();
       accumulator -= interval;
     }
-    draw(elapsed);
+    draw();
     requestAnimationFrame(frame);
   }
   reset();
