@@ -362,7 +362,6 @@ function boot() {
       else inkPath(arm, limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
-    inkPath([[shoulder[0] - 10, shoulder[1] + 2], [shoulder[0] + 10, shoulder[1] + 2]], color, 7);
     inkPath(leadLeg, color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
@@ -372,9 +371,6 @@ function boot() {
     ctx.arc(...head, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    polygon([[head[0] - 9, head[1] + 2], [head[0] + 9, head[1] + 5], [head[0] + 2, head[1] + 10], [head[0] - 6, head[1] + 8]], shadow);
-    strokePath([[head[0] - 5, head[1] - 4], [head[0] - 1, head[1] - 3]], "#141b2b", 2.5);
-    strokePath([[head[0] + 4, head[1] - 3], [head[0] + 8, head[1] - 4]], "#141b2b", 2.5);
     ctx.restore();
   }
   function drawImpact({ x, y, direction, name, frames, blocked }) {
