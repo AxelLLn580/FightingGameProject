@@ -328,7 +328,7 @@ function boot() {
     }
     const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
     let rightArm;
-    let leadLeg;
+    let foregroundLeg;
     for (const side of [-1, 1]) {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
@@ -345,8 +345,9 @@ function boot() {
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
       const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
-      if (rear) inkPath(leg, shadow, 7);
-      else leadLeg = leg;
+      const legColor = rear ? shadow : color;
+      if (side === 1) inkPath(leg, legColor, 7);
+      else foregroundLeg = { points: leg, color: legColor };
 
       const right = side === 1;
       const armRoot = [shoulder[0] + (right ? -10 : 10), shoulder[1] + 2];
@@ -363,7 +364,7 @@ function boot() {
       else inkPath(arm, shadow, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
-    inkPath(leadLeg, color, 7);
+    inkPath(foregroundLeg.points, foregroundLeg.color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
     ctx.strokeStyle = "#141b2b";
