@@ -315,6 +315,7 @@ function boot() {
       ctx.stroke();
     }
     const kick = attack?.move.kick;
+    const punchSide = attack?.name === "lightPunch" ? -1 : 1;
     if (release > 0.45) {
       const reach = attack.move.rank < 3 ? 56 : 76;
       const height = attack.move.height === "low" ? 47 : kick ? 31 : 2;
@@ -342,9 +343,9 @@ function boot() {
 
       let elbow = [shoulder[0] + side * 8 - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + 12 + side * 7 - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
-      if (side === 1 && attack && !kick) {
+      if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
-        hand = [hand[0] - 29 * anticipation + (attack.name === "lightPunch" ? 26 : 38) * release,
+        hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
       }
       inkPath([shoulder, elbow, hand], limb, 7);
