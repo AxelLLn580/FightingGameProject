@@ -288,10 +288,6 @@ function boot() {
     ctx.closePath();
     ctx.fill();
   }
-  function easePose(value) {
-    const t = clamp(value, 0, 1);
-    return t * t * (3 - 2 * t);
-  }
   function drawFighter(player) {
     const { x, y, color, facing, attack, stun, blockstun, crouching, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
     const airborne = !grounded(player);
@@ -301,23 +297,8 @@ function boot() {
     const anticipation = attack && attack.age < attack.move.startup ? attack.age / attack.move.startup : 0;
     const release = attack && attack.age >= attack.move.startup
       ? Math.max(0, 1 - (attack.age - attack.move.startup) / (attack.move.active + 7)) : 0;
-    const kick = attack?.move.kick;
-    let weightShift = 0;
-    let extension = 0;
-    if (kick) {
-      const { age, move } = attack;
-      const liftEnd = move.startup * 0.55;
-      const retract = move.startup + move.active - 1;
-      const land = move.total - 1;
-      weightShift = easePose(age / liftEnd) * (1 - easePose((age - retract) / (land - retract)));
-      extension = easePose((age - liftEnd) / (move.startup - liftEnd))
-        * (1 - easePose((age - retract) / ((land - retract) * 0.65)));
-    }
-    const hip = [(crouching ? -4 : 0) - (airborne ? 4 : 12) * weightShift,
-      (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving
-      + (kick ? 3 * weightShift : anticipation * 8)];
-    const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection
-      + (kick ? -16 * weightShift - 4 * extension : -anticipation * 15 + release * 16);
+    const hip = [crouching ? -4 : 0, (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
+    const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
 
@@ -333,6 +314,8 @@ function boot() {
       ctx.arc(0, -46, 55 + (13 - cancelFlash) * 2, 0, Math.PI * 2);
       ctx.stroke();
     }
+    const kick = attack?.move.kick;
+    const kickSide = attack?.name === "lightKick" ? -1 : 1;
     const punchSide = attack?.name === "lightPunch" ? -1 : 1;
     if (release > 0.45) {
       const reach = attack.move.rank < 3 ? 56 : 76;
@@ -344,47 +327,42 @@ function boot() {
     }
     const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
     let rightArm;
-    let rightLeg;
+    let leadLeg;
     for (const side of [-1, 1]) {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
-      const foot = [side * 12 * (1 - moving) + swing * 24, -4 - lift - (airborne ? (side === 1 ? 13 : 6) : 0)];
+      const rear = side === 1;
+      const foot = [(rear ? -17 : 15) * (1 - moving) + swing * 24,
+        -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
-      if (kick && side === 1) {
+      if (kick && side === kickSide) {
         const heavy = attack.name === "heavyKick";
-        const chamber = weightShift * (1 - extension);
-        foot[0] += (heavy ? 48 : 35) * extension - 14 * chamber;
-        foot[1] -= (heavy ? 48 : 29) * extension + 19 * chamber;
-        knee[0] += (heavy ? 23 : 15) * extension + 12 * chamber;
-        knee[1] -= (heavy ? 25 : 15) * extension + 20 * chamber;
-      } else if (kick && !airborne) {
-        knee[0] -= 5 * weightShift;
+        foot[0] += (heavy ? 77 : 32) * release - 11 * anticipation;
+        foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
+        knee[0] += 20 * release + 9 * anticipation;
+        knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
       const limb = side === -1 ? shadow : color;
-      const leg = [hip, knee, foot, [foot[0] + 7, foot[1]]];
-      if (side === 1) rightLeg = leg;
-      else inkPath(leg, limb, 7);
+      const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
+      if (rear) inkPath(leg, shadow, 7);
+      else leadLeg = leg;
 
       const rightArmOffset = side === 1 ? 6 : 0;
       let elbow = [shoulder[0] + side * 8 + rightArmOffset - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + 12 + side * 7 + rightArmOffset - swing * 21, shoulder[1] + 6 + moving * 18 + breath * 1.5];
-      if (kick) {
-        elbow[0] -= (side === 1 ? 7 : 11) * weightShift;
-        hand[0] -= (side === 1 ? 8 : 16) * weightShift;
-        hand[1] -= 4 * weightShift;
-      }
       if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
       }
-      const arm = [shoulder, elbow, hand];
+      const arm = [[shoulder[0] + side * 7, shoulder[1] + 2], elbow, hand];
       if (side === 1) rightArm = arm;
       else inkPath(arm, limb, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
-    inkPath(rightLeg, color, 7);
+    inkPath([[shoulder[0] - 7, shoulder[1] + 2], [shoulder[0] + 7, shoulder[1] + 2]], color, 7);
+    inkPath(leadLeg, color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
     ctx.strokeStyle = "#141b2b";
@@ -394,7 +372,8 @@ function boot() {
     ctx.fill();
     ctx.stroke();
     polygon([[head[0] - 9, head[1] + 2], [head[0] + 9, head[1] + 5], [head[0] + 2, head[1] + 10], [head[0] - 6, head[1] + 8]], shadow);
-    strokePath([[head[0] + 2, head[1] - 4], [head[0] + 8, head[1] - 2]], "#141b2b", 2.5);
+    strokePath([[head[0] - 5, head[1] - 4], [head[0] - 1, head[1] - 3]], "#141b2b", 2.5);
+    strokePath([[head[0] + 4, head[1] - 3], [head[0] + 8, head[1] - 4]], "#141b2b", 2.5);
     ctx.restore();
   }
   function drawImpact({ x, y, direction, name, frames, blocked }) {
