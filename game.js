@@ -83,7 +83,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (player.attack || player.crouching) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
-  const walkSpeed = direction === -player.facing ? 3.6 : 4.8;
+  const walkSpeed = direction === -player.facing ? 2.88 : 3.84;
   player.x += direction * (grounded(player) ? walkSpeed : 3.5);
   if (grounded(player) && pressed.has(controls.jump)) player.vy = -12;
   return direction;
@@ -378,6 +378,25 @@ function boot() {
   sky.addColorStop(0.65, "#825e78");
   sky.addColorStop(1, "#ec9e7f");
 
+  function drawDistanceRuler([one, two], view) {
+    const distance = Math.abs(one.x - two.x);
+    const left = WIDTH / 2 + (Math.min(one.x, two.x) - view.center) * view.zoom;
+    const right = left + distance * view.zoom;
+    const y = 177;
+    const color = "#deeafd";
+    strokePath([[left, y], [right, y]], color, 1);
+    for (let offset = 50; offset < distance; offset += 50) {
+      const x = left + offset * view.zoom;
+      strokePath([[x, y], [x, y + (offset % 100 === 0 ? 7 : 4)]], color, 1);
+    }
+    for (const x of [left, right]) {
+      strokePath([[x, y - 5], [x, y + 7]], color, 2);
+    }
+    const center = (left + right) / 2;
+    box(center - 58, y - 28, 116, 22, "#111827");
+    label(`${distance.toFixed(1)} units`, center, y - 12, 14, color, "center");
+  }
+
   function draw(elapsed) {
     const view = cameraView(players, zoom, elapsed);
     zoom = view.zoom;
@@ -414,6 +433,7 @@ function boot() {
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
+    drawDistanceRuler(players, view);
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
