@@ -315,7 +315,8 @@ function boot() {
       ctx.stroke();
     }
     const kick = attack?.move.kick;
-    const kickSide = attack?.name === "lightKick" ? -1 : 1;
+    const lightKickSide = color === "#72b9ff" ? 1 : -1;
+    const kickSide = attack?.name === "lightKick" ? lightKickSide : -lightKickSide;
     const punchSide = attack?.name === "lightPunch" ? -1 : 1;
     if (release > 0.45) {
       const reach = attack.move.rank < 3 ? 56 : 76;
@@ -338,7 +339,7 @@ function boot() {
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
       if (kick && side === kickSide) {
         const heavy = attack.name === "heavyKick";
-        foot[0] += (heavy ? 77 : 32) * release - 11 * anticipation;
+        foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
         foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
