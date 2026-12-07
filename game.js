@@ -229,17 +229,19 @@ function boot() {
     box(reverse ? x + width * (1 - fraction) : x, y, width * fraction, height, color);
   }
   function drawRevGauge(center, color, reverse, percent, value) {
-    const base = 451;
+    const base = -34;
     const radius = 53;
     const start = Math.PI * 1.1;
     const end = Math.PI * 1.9;
     const fraction = percent / 100;
     ctx.save();
+    ctx.translate(center, 485);
+    ctx.scale(0.72, 0.72);
     for (const [width, paint] of [[17, "#111827"], [13, "#566681"], [9, "#222d44"]]) {
       ctx.strokeStyle = paint;
       ctx.lineWidth = width;
       ctx.beginPath();
-      ctx.arc(center, base, radius, start, end);
+      ctx.arc(0, base, radius, start, end);
       ctx.stroke();
     }
     if (fraction > 0) {
@@ -248,22 +250,21 @@ function boot() {
       ctx.strokeStyle = color;
       ctx.lineWidth = 9;
       ctx.beginPath();
-      ctx.arc(center, base, radius, origin, origin + sweep, reverse);
+      ctx.arc(0, base, radius, origin, origin + sweep, reverse);
       ctx.stroke();
     }
     for (let mark = 0; mark <= 4; mark++) {
       const angle = start + (end - start) * mark / 4;
-      const point = (r) => [center + Math.cos(angle) * r, base + Math.sin(angle) * r];
+      const point = (r) => [Math.cos(angle) * r, base + Math.sin(angle) * r];
       strokePath([point(49), point(57)], color, mark === 2 ? 2 : 1);
     }
-    label("REV", center, 422, 12, color, "center");
-    label(`${percent}%`, center, 448, 25, "#f5f7ff", "center");
+    label("REV", 0, -63, 12, color, "center");
+    label(`${percent}%`, 0, -37, 25, "#f5f7ff", "center");
 
-    const left = center - 76;
-    box(left - 2, 459, 156, 26, "#111827");
-    box(left, 461, 152, 22, color);
-    bar(left + 3, 464, 146, 16, value / 100, color, reverse);
-    label(String(value), center + (reverse ? -89 : 89), 482, 32, "#f5f7ff", reverse ? "right" : "left");
+    box(-78, -26, 156, 26, "#111827");
+    box(-76, -24, 152, 22, color);
+    bar(-73, -21, 146, 16, value / 100, color, reverse);
+    label(String(value), reverse ? -89 : 89, -3, 32, "#f5f7ff", reverse ? "right" : "left");
     ctx.restore();
   }
   function strokePath(points, color, width) {
@@ -439,7 +440,7 @@ function boot() {
       const x = right ? 590 : 40;
       label(right ? (training ? "DUMMY" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
-      drawRevGauge(right ? WIDTH - 110 : 110, player.color, right, 0, 0);
+      drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, 0, 0);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
     label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
