@@ -345,7 +345,7 @@ function boot() {
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
       const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
-      const legColor = rear ? shadow : color;
+      const legColor = side === 1 ? shadow : color;
       if (side === 1) inkPath(leg, legColor, 7);
       else foregroundLeg = { points: leg, color: legColor };
 
