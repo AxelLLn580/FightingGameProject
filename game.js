@@ -333,7 +333,7 @@ function boot() {
       const phase = walkPhase + (side === 1 ? Math.PI : 0);
       const swing = Math.sin(phase) * walkDirection * moving;
       const lift = Math.max(0, Math.cos(phase)) * 15 * moving;
-      const rear = side === 1;
+      const rear = side !== lightKickSide;
       const foot = [(rear ? -17 : 15) * (1 - moving) + swing * 24,
         -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
@@ -344,23 +344,23 @@ function boot() {
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
-      const limb = rear ? color : shadow;
       const leg = [hip, knee, foot, [foot[0] + 5, foot[1]]];
       if (rear) inkPath(leg, shadow, 7);
       else leadLeg = leg;
 
-      const armRoot = [shoulder[0] + (rear ? -10 : 10), shoulder[1] + 2];
-      let elbow = [armRoot[0] + (rear ? -5 : 7) - swing * 11, shoulder[1] + 16];
-      let hand = [shoulder[0] + (rear ? 7 : 26) - swing * 21,
-        shoulder[1] + (rear ? -2 : 6) + moving * 18 + breath * 1.5];
+      const right = side === 1;
+      const armRoot = [shoulder[0] + (right ? -10 : 10), shoulder[1] + 2];
+      let elbow = [armRoot[0] + (right ? -5 : 7) - swing * 11, shoulder[1] + 16];
+      let hand = [shoulder[0] + (right ? 7 : 26) - swing * 21,
+        shoulder[1] + (right ? -2 : 6) + moving * 18 + breath * 1.5];
       if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
       }
       const arm = [armRoot, elbow, hand];
-      if (side === 1) rightArm = arm;
-      else inkPath(arm, limb, 7);
+      if (right) rightArm = arm;
+      else inkPath(arm, shadow, 7);
     }
     inkPath([hip, shoulder, head], color, 9);
     inkPath(leadLeg, color, 7);
