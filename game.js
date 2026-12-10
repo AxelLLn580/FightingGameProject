@@ -278,7 +278,9 @@ function boot() {
   let previous;
 
   function reset() {
-    players = [fighter(STAGE_WIDTH / 2 - 23, "#72b9ff", 1), fighter(STAGE_WIDTH / 2 + 23, "#ffab67", -1)];
+    const halfSpacing = training ? 23 : 75;
+    players = [fighter(STAGE_WIDTH / 2 - halfSpacing, "#72b9ff", 1),
+      fighter(STAGE_WIDTH / 2 + halfSpacing, "#ffab67", -1)];
     held.clear();
     pressed.clear();
     accumulator = 0;
