@@ -13,6 +13,7 @@ const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
 const MOTION_WINDOW = 24;
+const VERSUS_COUNTDOWN_MS = 3000;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -276,6 +277,7 @@ function boot() {
   let players;
   let accumulator = 0;
   let previous;
+  let countdown = 0;
 
   function reset() {
     const halfSpacing = training ? 23 : 75;
@@ -284,6 +286,8 @@ function boot() {
     held.clear();
     pressed.clear();
     accumulator = 0;
+    previous = undefined;
+    countdown = training ? 0 : VERSUS_COUNTDOWN_MS;
   }
   mode.addEventListener("click", () => {
     training = !training;
@@ -314,6 +318,7 @@ function boot() {
     const code = inputCode(event);
     if (!keys.has(code)) return;
     event.preventDefault();
+    if (countdown > 0) return;
     if (!event.repeat) pressed.add(code);
     held.add(code);
   });
@@ -608,6 +613,10 @@ function boot() {
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
     label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
+    if (countdown > 0) {
+      box(WIDTH / 2 - 48, 195, 96, 86, "#11151d");
+      label(String(Math.ceil(countdown / 1000)), WIDTH / 2, 260, 64, "#eef0e8", "center");
+    }
     const defeated = players.filter((player) => player.health === 0);
     if (defeated.length) {
       box(245, 182, 470, 98, "#11151d");
@@ -618,8 +627,12 @@ function boot() {
   }
   function frame(time) {
     const interval = 1000 / 60;
-    const elapsed = Math.min(100, time - (previous ?? time));
-    if (!practiceMenu.open) accumulator += elapsed;
+    const elapsed = time - (previous ?? time);
+    if (countdown > 0) {
+      countdown = Math.max(0, countdown - elapsed);
+    } else if (!practiceMenu.open) {
+      accumulator += Math.min(100, elapsed);
+    }
     previous = time;
     while (!practiceMenu.open && accumulator >= interval) {
       if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked);
