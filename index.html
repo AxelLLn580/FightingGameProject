@@ -16,6 +16,15 @@
     section { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; margin-top: 12px; }
     p { margin: 4px 0; }
     kbd { color: #9aefda; }
+    dialog, #frame-data { background: #172237; color: inherit; border: 1px solid #637392; padding: 12px 16px; }
+    dialog { width: min(360px, calc(100% - 32px)); }
+    dialog::backdrop { background: #080d17b3; }
+    dialog h2 { margin: 0 0 12px; font-size: 20px; }
+    dialog label { display: block; margin-bottom: 10px; }
+    #frame-data { width: fit-content; max-width: 100%; margin-top: 12px; }
+    #frame-data dl { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
+    #frame-data dt { color: #b9c9e3; font-size: 12px; }
+    #frame-data dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -25,7 +34,25 @@
       <h1>Switchyard</h1>
       <div><button id="mode" type="button">Switch to local versus</button> <button id="reset" type="button">Reset round</button></div>
     </header>
-    <canvas id="arena" width="960" height="500" aria-label="Switchyard fight arena"></canvas>
+    <canvas id="arena" width="960" height="500" tabindex="-1" aria-label="Switchyard fight arena"></canvas>
+    <aside id="frame-data" aria-label="Last move frame data" hidden>
+      <dl>
+        <div><dt>Last move</dt><dd>—</dd></div>
+        <div><dt>Startup</dt><dd>—</dd></div>
+        <div><dt>On hit</dt><dd>—</dd></div>
+        <div><dt>On block</dt><dd>—</dd></div>
+        <div><dt>Hit damage</dt><dd>—</dd></div>
+      </dl>
+    </aside>
+    <p id="practice-hint"><kbd>Esc</kbd> Practice settings</p>
+    <dialog id="practice-menu" aria-labelledby="practice-title">
+      <form method="dialog">
+        <h2 id="practice-title">Practice settings</h2>
+        <label><input id="show-frame-data" type="checkbox"> Show frame data</label>
+        <label><input id="dummy-blocks" type="checkbox"> Dummy blocks all attacks</label>
+        <button type="submit">Resume</button>
+      </form>
+    </dialog>
     <section aria-label="Keyboard controls">
       <div><p><strong>Player 1</strong></p><p><kbd>A / D</kbd> move · <kbd>W</kbd> jump · <kbd>S</kbd> crouch</p><p><kbd>J</kbd> light punch · <kbd>I</kbd> heavy punch · <kbd>K</kbd> light kick · <kbd>L</kbd> heavy kick · <kbd>O</kbd> SPC</p></div>
       <div><p><strong>Player 2</strong></p><p><kbd>← / →</kbd> move · <kbd>↑</kbd> jump · <kbd>↓</kbd> crouch</p><p>Numpad <kbd>7</kbd> light punch · <kbd>8</kbd> heavy punch · <kbd>4</kbd> light kick · <kbd>5</kbd> heavy kick · <kbd>6</kbd> SPC</p></div>

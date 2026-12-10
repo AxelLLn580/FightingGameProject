@@ -11,6 +11,7 @@ const CAMERA_VIEW_WIDTH = MAX_FIGHTER_DISTANCE + CAMERA_EDGE_PADDING * 2;
 const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
+const BLOCKSTUN = 10;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -33,7 +34,7 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, blockstun: false, attack: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
+    stun: 0, blockstun: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null };
 }
 
@@ -70,6 +71,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const chain = player.attack?.hit && move.rank > player.attack.move.rank;
     if (!player.attack || chain) {
       player.attack = { name, move, age: 0, hit: false, spent: false };
+      player.lastMove = { name, move, contactAge: move.startup, damage: move.damage };
       player.buffer = null;
     }
   }
@@ -86,7 +88,7 @@ function active(attack) {
   return attack && attack.age >= attack.move.startup && attack.age < attack.move.startup + attack.move.active;
 }
 
-function contact(from, to, controls, held) {
+function contact(from, to, controls, held, autoBlock = false) {
   const attack = from.attack;
   if (!active(attack) || attack.spent) return null;
   const distance = (to.x - from.x) * from.facing;
@@ -94,18 +96,19 @@ function contact(from, to, controls, held) {
   attack.spent = true;
   const back = to.x >= from.x ? controls.right : controls.left;
   const forward = back === controls.right ? controls.left : controls.right;
-  const blocked = grounded(to) && !to.attack && (!to.stun || to.blockstun)
-    && held.has(back) && !held.has(forward) && to.crouching === (attack.move.height === "low");
+  const blocked = autoBlock || (grounded(to) && !to.attack && (!to.stun || to.blockstun)
+    && held.has(back) && !held.has(forward) && to.crouching === (attack.move.height === "low"));
   return { from, to, attack, blocked };
 }
 
 function resolveHit({ from, to, attack, blocked }) {
   const { move, name } = attack;
+  from.lastMove.contactAge = attack.age;
   to.impact = { frames: 12, x: to.x - from.facing * 15,
     y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction: from.facing, name, blocked };
   if (blocked) {
     from.combo = 0;
-    to.stun = 10;
+    to.stun = BLOCKSTUN;
     to.blockstun = true;
     to.x += from.facing * 20;
     return;
@@ -115,7 +118,9 @@ function resolveHit({ from, to, attack, blocked }) {
   from.combo++;
   from.meter = Math.min(100, from.meter + 9);
   to.meter = Math.min(100, to.meter + 5);
-  to.health = Math.max(0, to.health - Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
+  const damage = Math.min(to.health, Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
+  from.lastMove.damage = damage;
+  to.health -= damage;
   to.attack = null;
   to.blockstun = false;
   to.stun = move.stun;
@@ -125,7 +130,7 @@ function resolveHit({ from, to, attack, blocked }) {
   }
 }
 
-function step(players, held, pressed, training) {
+function step(players, held, pressed, training, dummyBlocks = false) {
   const [one, two] = players;
   const startingX = players.map((player) => player.x);
   const playerTwoHeld = training ? new Set() : held;
@@ -171,7 +176,7 @@ function step(players, held, pressed, training) {
   });
 
   // Capture both contacts before applying stun so simultaneous strikes can trade.
-  const hits = [contact(one, two, bindings[1], playerTwoHeld), contact(two, one, bindings[0], held)];
+  const hits = [contact(one, two, bindings[1], playerTwoHeld, training && dummyBlocks), contact(two, one, bindings[0], held)];
   for (const hit of hits) {
     if (hit) resolveHit(hit);
   }
@@ -183,6 +188,12 @@ function boot() {
   const canvas = document.querySelector("#arena");
   const ctx = canvas.getContext("2d");
   const mode = document.querySelector("#mode");
+  const practiceMenu = document.querySelector("#practice-menu");
+  const showFrameData = document.querySelector("#show-frame-data");
+  const dummyBlocks = document.querySelector("#dummy-blocks");
+  const frameData = document.querySelector("#frame-data");
+  const frameValues = Array.from(frameData.querySelectorAll("dd"));
+  const practiceHint = document.querySelector("#practice-hint");
   const held = new Set();
   const pressed = new Set();
   const keys = new Set(bindings.flatMap(Object.values));
@@ -200,15 +211,54 @@ function boot() {
   mode.addEventListener("click", () => {
     training = !training;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
+    practiceHint.hidden = !training;
     reset();
+  });
+  practiceMenu.addEventListener("close", () => {
+    accumulator = 0;
+    previous = undefined;
+    canvas.focus();
   });
   document.querySelector("#reset").addEventListener("click", reset);
   window.addEventListener("keydown", (event) => {
+    if (event.code === "Escape" && training) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (practiceMenu.open) {
+        practiceMenu.close();
+      } else {
+        held.clear();
+        pressed.clear();
+        practiceMenu.showModal();
+      }
+      return;
+    }
+    if (practiceMenu.open) return;
     if (!keys.has(event.code)) return;
     event.preventDefault();
     if (!event.repeat) pressed.add(event.code);
     held.add(event.code);
   });
+
+  function updateFrameData() {
+    frameData.hidden = !training || !showFrameData.checked;
+    if (frameData.hidden) return;
+
+    const last = players[0].lastMove;
+    const values = ["—", "—", "—", "—", "—"];
+    if (last) {
+      const recovery = last.move.total - last.contactAge;
+      const signed = (frames) => frames >= 0 ? `+${frames}` : String(frames);
+      values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase();
+      values[1] = String(last.move.startup);
+      values[2] = signed(last.move.stun - recovery);
+      values[3] = signed(BLOCKSTUN - recovery);
+      values[4] = String(last.damage);
+    }
+    frameValues.forEach((field, index) => {
+      if (field.textContent !== values[index]) field.textContent = values[index];
+    });
+  }
   window.addEventListener("keyup", (event) => held.delete(event.code));
   window.addEventListener("blur", () => {
     held.clear();
@@ -470,14 +520,15 @@ function boot() {
   function frame(time) {
     const interval = 1000 / 60;
     const elapsed = Math.min(100, time - (previous ?? time));
-    accumulator += elapsed;
+    if (!practiceMenu.open) accumulator += elapsed;
     previous = time;
-    while (accumulator >= interval) {
-      if (players.every((player) => player.health > 0)) step(players, held, pressed, training);
+    while (!practiceMenu.open && accumulator >= interval) {
+      if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked);
       pressed.clear();
       accumulator -= interval;
     }
     draw();
+    updateFrameData();
     requestAnimationFrame(frame);
   }
   reset();
