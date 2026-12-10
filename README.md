@@ -9,7 +9,7 @@ Open `index.html` in a desktop browser. Practice mode starts you next to a stati
 | Move | A / D | Left / Right |
 | Jump | W | Up |
 | Crouch | S | Down |
-| Light punch | J | Numpad 4 |
+| Light punch | J | Numpad 4 or U |
 | Heavy punch | I | Numpad 8 |
 | Light kick | K | Numpad 5 |
 | Heavy kick | L | Numpad 6 |

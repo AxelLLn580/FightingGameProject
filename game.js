@@ -12,7 +12,7 @@ const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
-const MOTION_WINDOW = 24;
+const MOTION_WINDOW = 36;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -72,7 +72,9 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.motionFrames = MOTION_WINDOW;
     player.motionForward = false;
   }
-  if (player.motionFrames && pressed.has(forward)) player.motionForward = player.facing;
+  const forwardOnly = held.has(forward) && !held.has(controls.down)
+    && !held.has(player.facing === 1 ? controls.left : controls.right);
+  if (player.motionFrames && (pressed.has(forward) || forwardOnly)) player.motionForward = player.facing;
   for (const name of Object.keys(moves)) {
     if (!pressed.has(controls[name])) continue;
     const special = grounded(player) && player.motionFrames && player.motionForward === player.facing && projectiles[name];
@@ -138,8 +140,13 @@ function projectileHits(from, to, controls, held, autoBlock) {
   }
   const hits = [];
   from.projectiles = from.projectiles.filter((shot) => {
+    // Draw the launch frame before checking travel, even at point-blank range.
+    if (shot.age === shot.attack.move.startup) {
+      shot.age++;
+      return true;
+    }
     const previousX = shot.x;
-    if (shot.age > shot.attack.move.startup) shot.x += shot.direction * shot.attack.move.speed;
+    shot.x += shot.direction * shot.attack.move.speed;
     const near = to.x >= Math.min(previousX, shot.x) - 22 && to.x <= Math.max(previousX, shot.x) + 22;
     if (near && shot.y >= to.y - (to.crouching ? 85 : 110) && shot.y <= to.y) {
       hits.push(makeHit(from, to, shot.attack, shot.age, shot.direction, controls, held, autoBlock));
@@ -289,11 +296,12 @@ function boot() {
       return;
     }
     if (practiceMenu.open) return;
-    const code = inputCode(event);
+    const alternateLightPunch = !training && event.code === "KeyU";
+    const code = alternateLightPunch ? bindings[1].lightPunch : inputCode(event);
     if (!keys.has(code)) return;
     event.preventDefault();
     if (!event.repeat) pressed.add(code);
-    held.add(code);
+    if (!alternateLightPunch) held.add(code);
   });
 
   function updateFrameData() {
