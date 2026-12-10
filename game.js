@@ -26,7 +26,7 @@ const projectiles = {
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
-  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "Numpad7", heavyPunch: "Numpad8", lightKick: "Numpad4", heavyKick: "Numpad5", spc: "Numpad6" },
+  { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "Numpad4", heavyPunch: "Numpad8", lightKick: "Numpad5", heavyKick: "Numpad6", spc: "Numpad7" },
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;

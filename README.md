@@ -9,11 +9,11 @@ Open `index.html` in a desktop browser. Practice mode starts you next to a stati
 | Move | A / D | Left / Right |
 | Jump | W | Up |
 | Crouch | S | Down |
-| Light punch | J | Numpad 7 |
+| Light punch | J | Numpad 4 |
 | Heavy punch | I | Numpad 8 |
-| Light kick | K | Numpad 4 |
-| Heavy kick | L | Numpad 5 |
-| SPC | O | Numpad 6 |
+| Light kick | K | Numpad 5 |
+| Heavy kick | L | Numpad 6 |
+| SPC | O | Numpad 7 |
 
 On the ground, press **down → forward + punch** to fire a projectile. Forward is toward the opponent. Light punch releases a slow projectile quickly for 12 base damage. Heavy punch has a longer startup and releases a faster projectile for 24 base damage.
 
