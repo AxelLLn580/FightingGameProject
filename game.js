@@ -12,7 +12,7 @@ const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
-const MOTION_WINDOW = 18;
+const MOTION_WINDOW = 24;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -30,6 +30,13 @@ const bindings = [
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
+
+function inputCode(event) {
+  if (event.location !== 3 || event.code.startsWith("Numpad")) return event.code;
+  const navigationDigits = { ArrowLeft: "4", Clear: "5", ArrowRight: "6", Home: "7", ArrowUp: "8" };
+  const digit = navigationDigits[event.key] ?? event.key;
+  return /^[4-8]$/.test(digit) ? `Numpad${digit}` : event.code;
+}
 
 function cameraCenter([one, two]) {
   const halfView = CAMERA_VIEW_WIDTH / 2;
@@ -282,10 +289,11 @@ function boot() {
       return;
     }
     if (practiceMenu.open) return;
-    if (!keys.has(event.code)) return;
+    const code = inputCode(event);
+    if (!keys.has(code)) return;
     event.preventDefault();
-    if (!event.repeat) pressed.add(event.code);
-    held.add(event.code);
+    if (!event.repeat) pressed.add(code);
+    held.add(code);
   });
 
   function updateFrameData() {
@@ -308,7 +316,7 @@ function boot() {
       if (field.textContent !== values[index]) field.textContent = values[index];
     });
   }
-  window.addEventListener("keyup", (event) => held.delete(event.code));
+  window.addEventListener("keyup", (event) => held.delete(inputCode(event)));
   window.addEventListener("blur", () => {
     held.clear();
     pressed.clear();
@@ -395,7 +403,7 @@ function boot() {
     const stride = Math.sin(walkPhase);
     const anticipation = attack && attack.age < attack.move.startup ? attack.age / attack.move.startup : 0;
     const release = attack && attack.age >= attack.move.startup
-      ? Math.max(0, 1 - (attack.age - attack.move.startup) / (attack.move.active + 7)) : 0;
+      ? Math.max(0, 1 - (attack.age - attack.move.startup) / ((attack.move.active ?? 0) + 7)) : 0;
     const hip = [crouching ? -4 : 0, (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
     const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
