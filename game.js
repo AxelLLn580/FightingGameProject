@@ -24,6 +24,10 @@ const projectiles = {
   lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
   heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
 };
+const dragonPunches = {
+  lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8 },
+  heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
+};
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
   { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "Numpad4", heavyPunch: "Numpad8", lightKick: "Numpad5", heavyKick: "Numpad6", spc: "Numpad7" },
@@ -48,7 +52,7 @@ function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
     stun: 0, blockstun: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
-    motionFrames: 0, motionForward: false, projectiles: [] };
+    motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
 }
 
 function updateFighter(player, opponent, controls, held, pressed) {
@@ -60,6 +64,9 @@ function updateFighter(player, opponent, controls, held, pressed) {
 
   if (player.attack) {
     player.attack.age++;
+    if (player.attack.move.rise && player.attack.age === player.attack.move.startup) {
+      player.vy = -player.attack.move.rise;
+    }
     if (player.attack.age >= player.attack.move.total) player.attack = null;
   }
   if (!player.attack && grounded(player) && !player.stun && opponent.x !== player.x) {
@@ -68,16 +75,29 @@ function updateFighter(player, opponent, controls, held, pressed) {
   const wantsCancel = pressed.has(controls.spc) && held.has(controls.down);
   const forward = player.facing === 1 ? controls.right : controls.left;
   player.motionFrames = Math.max(0, player.motionFrames - 1);
-  if (pressed.has(controls.down)) {
-    player.motionFrames = MOTION_WINDOW;
-    player.motionForward = false;
+  if (!player.motionFrames || player.motionFacing !== player.facing) {
+    player.motionDirection = null;
+    player.motionSpecial = null;
   }
-  if (player.motionFrames && pressed.has(forward)) player.motionForward = player.facing;
+  for (const code of pressed) {
+    if (code !== controls.down && code !== forward) continue;
+    const direction = code === forward ? "forward" : "down";
+    if (player.motionDirection && direction !== player.motionDirection) {
+      player.motionSpecial = direction === "down" ? dragonPunches : projectiles;
+    }
+    player.motionDirection = direction;
+    player.motionFacing = player.facing;
+    player.motionFrames = MOTION_WINDOW;
+  }
   for (const name of Object.keys(moves)) {
     if (!pressed.has(controls[name])) continue;
-    const special = grounded(player) && player.motionFrames && player.motionForward === player.facing && projectiles[name];
+    const special = grounded(player) && player.motionSpecial?.[name];
     player.buffer = { name, special, frames: 9 };
-    if (special) player.motionFrames = 0;
+    if (special) {
+      player.motionFrames = 0;
+      player.motionDirection = null;
+      player.motionSpecial = null;
+    }
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
   if (player.stun) return;
@@ -424,10 +444,11 @@ function boot() {
     const kick = attack?.move.kick;
     const lightKickSide = color === "#72b9ff" ? 1 : -1;
     const kickSide = attack?.name === "lightKick" ? lightKickSide : -lightKickSide;
-    const punchSide = attack?.name === "lightPunch" ? -1 : 1;
+    const risingPunch = attack?.move.rise;
+    const punchSide = attack?.name === "lightPunch" || attack?.name === "lightDragonPunch" ? -1 : 1;
     if (release > 0.45 && !attack.move.speed) {
       const reach = attack.move.rank < 3 ? 56 : 76;
-      const height = attack.move.height === "low" ? 47 : kick ? 31 : 2;
+      const height = risingPunch ? -41 : attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
       ctx.globalAlpha = release * 0.55;
       polygon([[15, origin + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, origin - 5]], color);
@@ -468,7 +489,7 @@ function boot() {
       } else if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
-          hand[1] + 10 * anticipation - 4 * release];
+          hand[1] + 10 * anticipation - (risingPunch ? 38 : 4) * release];
       }
       const arm = [armRoot, elbow, hand];
       if (right) rightArm = arm;

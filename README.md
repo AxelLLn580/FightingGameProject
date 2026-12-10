@@ -17,6 +17,8 @@ Open `index.html` in a desktop browser. Practice mode starts you next to a stati
 
 On the ground, press **down → forward + punch** to fire a projectile. Forward is toward the opponent. Light punch releases a slow projectile quickly for 12 base damage. Heavy punch has a longer startup and releases a faster projectile for 24 base damage.
 
+On the ground, press **forward → down + punch** for a dragon punch. Light starts in 6 frames and deals 19 base damage. Heavy starts in 11 frames, rises higher, and deals 31 base damage.
+
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
 Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. After landing a hit, hold down and tap SPC to spend 50 meter and end your move early. Standalone SPC is reserved for a future action. Consecutive hits deal progressively less damage.
