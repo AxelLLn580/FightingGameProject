@@ -12,12 +12,17 @@ const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
+const MOTION_WINDOW = 18;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
   lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, height: "mid", crouchHeight: "low", kick: true },
   heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3, height: "mid" },
   heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", crouchHeight: "low", kick: true },
+};
+const projectiles = {
+  lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
+  heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
@@ -35,7 +40,8 @@ function cameraCenter([one, two]) {
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
     stun: 0, blockstun: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
-    idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null };
+    idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
+    motionFrames: 0, motionForward: false, projectiles: [] };
 }
 
 function updateFighter(player, opponent, controls, held, pressed) {
@@ -53,8 +59,18 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.facing = Math.sign(opponent.x - player.x);
   }
   const wantsCancel = pressed.has(controls.spc) && held.has(controls.down);
+  const forward = player.facing === 1 ? controls.right : controls.left;
+  player.motionFrames = Math.max(0, player.motionFrames - 1);
+  if (pressed.has(controls.down)) {
+    player.motionFrames = MOTION_WINDOW;
+    player.motionForward = false;
+  }
+  if (player.motionFrames && pressed.has(forward)) player.motionForward = player.facing;
   for (const name of Object.keys(moves)) {
-    if (pressed.has(controls[name])) player.buffer = { name, frames: 9 };
+    if (!pressed.has(controls[name])) continue;
+    const special = grounded(player) && player.motionFrames && player.motionForward === player.facing && projectiles[name];
+    player.buffer = { name, special, frames: 9 };
+    if (special) player.motionFrames = 0;
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
   if (player.stun) return;
@@ -66,13 +82,14 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
 
   if (player.buffer) {
-    const { name } = player.buffer;
+    const { name, special } = player.buffer;
     const normal = moves[name];
-    const move = player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal;
+    const move = special || (player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal);
     const chain = player.attack?.hit && move.rank > player.attack.move.rank;
-    if (!player.attack || chain) {
-      player.attack = { name, move, age: 0, hit: false, spent: false };
-      player.lastMove = { name, move, contactAge: move.startup, damage: move.damage };
+    if ((!player.attack || chain) && (!special || grounded(player))) {
+      const record = { name: special ? move.name : name, move, contactAge: move.startup, damage: move.damage };
+      player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false };
+      player.lastMove = record;
       player.buffer = null;
     }
   }
@@ -95,23 +112,48 @@ function contact(from, to, controls, held, autoBlock = false) {
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
   attack.spent = true;
-  const back = to.x >= from.x ? controls.right : controls.left;
+  return makeHit(from, to, attack, attack.age, from.facing, controls, held, autoBlock);
+}
+
+function makeHit(from, to, attack, age, direction, controls, held, autoBlock) {
+  const back = direction === 1 ? controls.right : controls.left;
   const forward = back === controls.right ? controls.left : controls.right;
   const blocked = autoBlock || (grounded(to) && !to.attack && (!to.stun || to.blockstun)
     && held.has(back) && !held.has(forward) && to.crouching === (attack.move.height === "low"));
-  return { from, to, attack, blocked };
+  return { from, to, attack, age, direction, blocked };
 }
 
-function resolveHit({ from, to, attack, blocked }) {
-  const { move, name } = attack;
-  from.lastMove.contactAge = attack.age;
-  to.impact = { frames: 12, x: to.x - from.facing * 15,
-    y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction: from.facing, name, blocked };
+function projectileHits(from, to, controls, held, autoBlock) {
+  const attack = from.attack;
+  if (attack?.move.speed && attack.age === attack.move.startup) {
+    from.projectiles.push({ attack, x: from.x + from.facing * 24, y: from.y - 56,
+      direction: from.facing, age: attack.age });
+  }
+  const hits = [];
+  from.projectiles = from.projectiles.filter((shot) => {
+    const previousX = shot.x;
+    if (shot.age > shot.attack.move.startup) shot.x += shot.direction * shot.attack.move.speed;
+    const near = to.x >= Math.min(previousX, shot.x) - 22 && to.x <= Math.max(previousX, shot.x) + 22;
+    if (near && shot.y >= to.y - (to.crouching ? 85 : 110) && shot.y <= to.y) {
+      hits.push(makeHit(from, to, shot.attack, shot.age, shot.direction, controls, held, autoBlock));
+      return false;
+    }
+    shot.age++;
+    return shot.x >= 0 && shot.x <= STAGE_WIDTH;
+  });
+  return hits;
+}
+
+function resolveHit({ from, to, attack, age, direction, blocked }) {
+  const { move, record } = attack;
+  record.contactAge = age;
+  to.impact = { frames: 12, x: to.x - direction * 15,
+    y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction, rank: move.rank, blocked };
   if (blocked) {
     from.combo = 0;
     to.stun = BLOCKSTUN;
     to.blockstun = true;
-    to.x += from.facing * 20;
+    to.x += direction * 20;
     return;
   }
 
@@ -120,12 +162,12 @@ function resolveHit({ from, to, attack, blocked }) {
   from.meter = Math.min(100, from.meter + 9);
   to.meter = Math.min(100, to.meter + 5);
   const damage = Math.min(to.health, Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
-  from.lastMove.damage = damage;
+  record.damage = damage;
   to.health -= damage;
   to.attack = null;
   to.blockstun = false;
   to.stun = move.stun;
-  to.x += from.facing * 6;
+  to.x += direction * 6;
   if (!grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
@@ -177,7 +219,12 @@ function step(players, held, pressed, training, dummyBlocks = false) {
   });
 
   // Capture both contacts before applying stun so simultaneous strikes can trade.
-  const hits = [contact(one, two, bindings[1], playerTwoHeld, training && dummyBlocks), contact(two, one, bindings[0], held)];
+  const hits = [
+    contact(one, two, bindings[1], playerTwoHeld, training && dummyBlocks),
+    contact(two, one, bindings[0], held),
+    ...projectileHits(one, two, bindings[1], playerTwoHeld, training && dummyBlocks),
+    ...projectileHits(two, one, bindings[0], held, false),
+  ];
   for (const hit of hits) {
     if (hit) resolveHit(hit);
   }
@@ -248,7 +295,7 @@ function boot() {
     const last = players[0].lastMove;
     const values = ["—", "—", "—", "—", "—", "—"];
     if (last) {
-      const recovery = last.move.total - last.contactAge;
+      const recovery = Math.max(0, last.move.total - last.contactAge);
       const signed = (frames) => frames >= 0 ? `+${frames}` : String(frames);
       values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase();
       values[1] = last.move.height[0].toUpperCase() + last.move.height.slice(1);
@@ -370,7 +417,7 @@ function boot() {
     const lightKickSide = color === "#72b9ff" ? 1 : -1;
     const kickSide = attack?.name === "lightKick" ? lightKickSide : -lightKickSide;
     const punchSide = attack?.name === "lightPunch" ? -1 : 1;
-    if (release > 0.45) {
+    if (release > 0.45 && !attack.move.speed) {
       const reach = attack.move.rank < 3 ? 56 : 76;
       const height = attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
@@ -407,7 +454,10 @@ function boot() {
       let elbow = [armRoot[0] + (right ? -5 : 7) - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + (right ? 7 : 26) - swing * 21,
         shoulder[1] + (right ? -2 : 6) + moving * 18 + breath * 1.5];
-      if (attack && !kick && side === punchSide) {
+      if (attack?.move.speed) {
+        elbow[0] += 14 * release - 8 * anticipation;
+        hand[0] += 23 * release - 19 * anticipation;
+      } else if (attack && !kick && side === punchSide) {
         elbow = [elbow[0] - 18 * anticipation + 26 * release, elbow[1] - 12 * release];
         hand = [hand[0] - 29 * anticipation + (punchSide === -1 ? 40 : 38) * release,
           hand[1] + 10 * anticipation - 4 * release];
@@ -428,13 +478,27 @@ function boot() {
     ctx.stroke();
     ctx.restore();
   }
-  function drawImpact({ x, y, direction, name, frames, blocked }) {
+  function drawProjectile({ x, y, attack }, color) {
+    const radius = attack.move.speed > 5 ? 14 : 10;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#172237";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+    ctx.fillStyle = "#f5f7ff";
+    ctx.fill();
+  }
+  function drawImpact({ x, y, direction, rank, frames, blocked }) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(direction, 1);
     ctx.rotate(-0.18);
     ctx.globalAlpha = frames / 12;
-    const size = 17 + (12 - frames) * 3 + (moves[name].rank < 3 ? 0 : 9);
+    const size = 17 + (12 - frames) * 3 + (rank < 3 ? 0 : 9);
     const points = [[-1, 0], [-size, -size * 0.4], [-size * 0.18, -size * 0.18],
       [size * 0.6, -size], [size * 0.38, -size * 0.18], [size * 1.4, 0],
       [size * 0.28, size * 0.18], [size * 0.7, size * 0.85], [-size * 0.2, size * 0.24], [-size * 0.65, size * 0.55]];
@@ -499,6 +563,7 @@ function boot() {
     }
     players.forEach(drawFighter);
     for (const player of players) {
+      for (const shot of player.projectiles) drawProjectile(shot, player.color);
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
