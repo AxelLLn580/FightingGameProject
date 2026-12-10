@@ -15,9 +15,9 @@ const BLOCKSTUN = 10;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
-  lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, height: "low", kick: true },
+  lightKick: { startup: 7, active: 4, total: 21, range: 93, damage: 17, stun: 21, rank: 2, height: "mid", crouchHeight: "low", kick: true },
   heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3, height: "mid" },
-  heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", kick: true },
+  heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", crouchHeight: "low", kick: true },
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
@@ -67,7 +67,8 @@ function updateFighter(player, opponent, controls, held, pressed) {
 
   if (player.buffer) {
     const { name } = player.buffer;
-    const move = moves[name];
+    const normal = moves[name];
+    const move = player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal;
     const chain = player.attack?.hit && move.rank > player.attack.move.rank;
     if (!player.attack || chain) {
       player.attack = { name, move, age: 0, hit: false, spent: false };
@@ -391,7 +392,8 @@ function boot() {
       if (kick && side === kickSide) {
         const heavy = attack.name === "heavyKick";
         foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
-        foot[1] -= (heavy ? 48 : 29) * release + 18 * anticipation;
+        const liftHeight = attack.move.height === "low" ? 18 : heavy ? 48 : 29;
+        foot[1] -= liftHeight * release + 18 * anticipation;
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
