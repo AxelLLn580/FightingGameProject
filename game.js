@@ -245,15 +245,16 @@ function boot() {
     if (frameData.hidden) return;
 
     const last = players[0].lastMove;
-    const values = ["—", "—", "—", "—", "—"];
+    const values = ["—", "—", "—", "—", "—", "—"];
     if (last) {
       const recovery = last.move.total - last.contactAge;
       const signed = (frames) => frames >= 0 ? `+${frames}` : String(frames);
       values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase();
-      values[1] = String(last.move.startup);
-      values[2] = signed(last.move.stun - recovery);
-      values[3] = signed(BLOCKSTUN - recovery);
-      values[4] = String(last.damage);
+      values[1] = last.move.height[0].toUpperCase() + last.move.height.slice(1);
+      values[2] = String(last.move.startup);
+      values[3] = signed(last.move.stun - recovery);
+      values[4] = signed(BLOCKSTUN - recovery);
+      values[5] = String(last.damage);
     }
     frameValues.forEach((field, index) => {
       if (field.textContent !== values[index]) field.textContent = values[index];
