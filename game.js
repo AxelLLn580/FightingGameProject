@@ -724,7 +724,7 @@ function boot() {
       if (sliding) {
         const extended = side === kickSide;
         slidePoint(knee, extended ? 19 : 4, extended ? -9 : -22);
-        slidePoint(foot, extended ? (lightKick ? 48 : 59) : -25, extended ? -5 : -6);
+        slidePoint(foot, extended ? 48 : -25, extended ? -5 : -6);
       } else if (kick && side === kickSide) {
         const heavy = !lightKick;
         foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
