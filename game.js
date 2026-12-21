@@ -30,7 +30,7 @@ const projectiles = {
 const dragonPunches = {
   lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8 },
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
-  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 31, rank: 5, height: "mid", rise: 12, enhanced: true },
+  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 31, rank: 5, height: "mid", rise: 8, launch: 9, enhanced: true },
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
@@ -132,7 +132,10 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const { name, special } = player.buffer;
     const normal = moves[name];
     const move = special || (player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal);
-    const chain = player.attack?.hit && move.rank > player.attack.move.rank;
+    const current = player.attack;
+    const launchFollowUp = current?.move.launch && !special && !grounded(player)
+      && current.age >= current.move.startup + current.move.active;
+    const chain = current?.hit && (move.rank > current.move.rank || launchFollowUp);
     if ((!player.attack || chain) && (!special || grounded(player))) {
       const record = { name: special ? move.name : name, move, contactAge: move.startup, damage: move.damage };
       player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false };
@@ -220,7 +223,9 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.attack = null;
   to.blockstun = false;
   to.stun = move.stun;
-  if (!grounded(to)) {
+  if (move.launch) {
+    to.vy = -move.launch;
+  } else if (!grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
 }
