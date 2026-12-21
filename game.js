@@ -289,6 +289,7 @@ function boot() {
   const mode = document.querySelector("#mode");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
+  const showDistanceRuler = document.querySelector("#show-distance-ruler");
   const dummyBlocks = document.querySelector("#dummy-blocks");
   const frameData = document.querySelector("#frame-data");
   const frameValues = Array.from(frameData.querySelectorAll("dd"));
@@ -759,7 +760,7 @@ function boot() {
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
-    drawDistanceRuler(players, centerX);
+    if (!training || showDistanceRuler.checked) drawDistanceRuler(players, centerX);
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
