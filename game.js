@@ -35,8 +35,8 @@ const dragonPunches = {
 };
 const diveKicks = {
   ground: {
-    lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, travel: 4 },
-    heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, travel: 7 },
+    lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50 },
+    heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125 },
   },
   air: {
     lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8 },
@@ -171,8 +171,9 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
   const launchAttack = player.attack?.move.launch;
   const dive = player.attack?.move;
-  if (dive?.travel && active(player.attack) && grounded(player) !== Boolean(dive.descent)) {
-    player.x += player.facing * dive.travel;
+  if ((dive?.slideDistance || dive?.travel) && active(player.attack) && grounded(player) !== Boolean(dive.descent)) {
+    const speed = dive.slideDistance ? dive.slideDistance / dive.active : dive.travel;
+    player.x += player.facing * speed;
     if (dive.descent) player.vy = dive.descent;
   }
   if (launchAttack && grounded(player) && pressed.has(controls.jump)) {
@@ -663,7 +664,7 @@ function boot() {
     const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
-    const sliding = !airborne && attack?.move.travel && !attack.move.descent;
+    const sliding = !airborne && attack?.move.slideDistance;
     const slideProgress = sliding
       ? clamp(Math.min(attack.age / attack.move.startup,
         (attack.move.startup + attack.move.active + 8 - attack.age) / 8), 0, 1) : 0;
