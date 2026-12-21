@@ -12,6 +12,7 @@ const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
+const KNOCKDOWN_ADVANTAGE = 8;
 const MOTION_WINDOW = 36;
 const SPECIAL_BUFFER_FRAMES = 14;
 const EX_CHORD_FRAMES = 3;
@@ -29,18 +30,18 @@ const projectiles = {
   ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true },
 };
 const dragonPunches = {
-  lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8 },
-  heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
+  lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8, knockdown: true },
+  heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11, knockdown: true },
   ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true },
 };
 const diveKicks = {
   ground: {
-    lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50 },
-    heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125 },
+    lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50, knockdown: true },
+    heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125, knockdown: true },
   },
   air: {
-    lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8 },
-    heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6 },
+    lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8, knockdown: true },
+    heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6, knockdown: true },
   },
 };
 const bindings = [
@@ -65,14 +66,18 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, blockstun: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
+    stun: 0, blockstun: false, knockedDown: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
     motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
 }
 
 function updateFighter(player, opponent, controls, held, pressed) {
-  player.stun = Math.max(0, player.stun - 1);
-  if (!player.stun) player.blockstun = false;
+  const waitingForLanding = player.knockedDown && !grounded(player);
+  player.stun = Math.max(waitingForLanding ? 1 : 0, player.stun - 1);
+  if (!player.stun) {
+    player.blockstun = false;
+    player.knockedDown = false;
+  }
   player.crouching = grounded(player) && held.has(controls.down);
   player.cancelFlash = Math.max(0, player.cancelFlash - 1);
   if (player.impact && --player.impact.frames === 0) player.impact = null;
@@ -193,9 +198,13 @@ function active(attack) {
   return attack && attack.age >= attack.move.startup && attack.age < attack.move.startup + attack.move.active;
 }
 
+function hitStun(move, contactAge) {
+  return move.knockdown ? Math.max(move.stun, move.total - contactAge + KNOCKDOWN_ADVANTAGE) : move.stun;
+}
+
 function contact(from, to, controls, held, autoBlock = false) {
   const attack = from.attack;
-  if (!active(attack) || attack.spent) return null;
+  if (!active(attack) || attack.spent || to.knockedDown) return null;
   if (attack.move.descent && grounded(from)) return null;
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
@@ -226,7 +235,7 @@ function projectileHits(from, to, controls, held, autoBlock) {
     const previousX = shot.x;
     shot.x += shot.direction * shot.attack.move.speed;
     const near = to.x >= Math.min(previousX, shot.x) - 22 && to.x <= Math.max(previousX, shot.x) + 22;
-    if (near && shot.y >= to.y - (to.crouching ? 85 : 110) && shot.y <= to.y) {
+    if (near && !to.knockedDown && shot.y >= to.y - (to.crouching ? 85 : 110) && shot.y <= to.y) {
       hits.push(makeHit(from, to, shot.attack, shot.age, shot.direction, controls, held, autoBlock));
       return false;
     }
@@ -264,10 +273,11 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.health -= damage;
   to.attack = null;
   to.blockstun = false;
-  to.stun = move.stun;
+  to.knockedDown = Boolean(move.knockdown);
+  to.stun = hitStun(move, age);
   if (move.launch) {
     to.vy = -move.launch;
-  } else if (!grounded(to)) {
+  } else if (!to.knockedDown && !grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
 }
@@ -564,7 +574,7 @@ function boot() {
       values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^ex /, "EX ");
       values[1] = last.move.height[0].toUpperCase() + last.move.height.slice(1);
       values[2] = String(last.move.startup);
-      values[3] = signed(last.move.stun - recovery);
+      values[3] = signed(hitStun(last.move, last.contactAge) - recovery);
       values[4] = signed(BLOCKSTUN - recovery);
       values[5] = String(last.damage);
     }
@@ -689,6 +699,10 @@ function boot() {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(facing, 1);
+    if (player.knockedDown && !airborne) {
+      ctx.translate(38, -15);
+      ctx.rotate(-Math.PI / 2);
+    }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (cancelFlash) {
