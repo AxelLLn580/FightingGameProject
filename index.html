@@ -33,6 +33,13 @@
     #title-screen button:hover:not(:disabled) { border-color: #fff; }
     #title-screen button:disabled { color: #aaa; cursor: default; }
     #title-screen small { display: block; font: 12px/1.4 system-ui, sans-serif; }
+    #title-options { width: min(520px, calc(100% - 32px)); text-align: left; }
+    #title-options table { width: 100%; border-collapse: collapse; }
+    #title-options th { text-align: left; }
+    #title-options td { width: 30%; padding: 2px; }
+    #title-options button { width: 100%; background: #24334e; border: 1px solid #637392; padding: 4px 8px; font: inherit; }
+    #title-options footer { display: flex; gap: 8px; }
+    #binding-status { min-height: 1.5em; margin: 8px 0; }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -49,8 +56,12 @@
     <dialog id="title-options" aria-labelledby="options-title">
       <form method="dialog">
         <h2 id="options-title">Options</h2>
-        <label><input id="menu-motion" type="checkbox" checked> Mouse camera movement</label>
-        <button type="submit">Done</button>
+        <table aria-label="Keyboard bindings">
+          <thead><tr><th scope="col">Action</th><th scope="col">Player 1</th><th scope="col">Player 2</th></tr></thead>
+          <tbody id="binding-rows"></tbody>
+        </table>
+        <p id="binding-status" role="status">Select a binding to change it.</p>
+        <footer><button id="reset-bindings" type="button">Reset defaults</button> <button type="submit">Done</button></footer>
       </form>
     </dialog>
   </main>
@@ -79,10 +90,7 @@
         <button type="submit">Resume</button>
       </form>
     </dialog>
-    <section aria-label="Keyboard controls">
-      <div><p><strong>Player 1</strong></p><p><kbd>A / D</kbd> move · <kbd>W</kbd> jump · <kbd>S</kbd> crouch</p><p><kbd>J</kbd> light punch · <kbd>I</kbd> heavy punch · <kbd>K</kbd> light kick · <kbd>L</kbd> heavy kick · <kbd>O</kbd> SPC</p></div>
-      <div><p><strong>Player 2</strong></p><p><kbd>← / →</kbd> move · <kbd>↑</kbd> jump · <kbd>↓</kbd> crouch</p><p>Numpad <kbd>4</kbd> light punch · <kbd>8</kbd> heavy punch · <kbd>5</kbd> light kick · <kbd>6</kbd> heavy kick · <kbd>7</kbd> SPC</p></div>
-    </section>
+    <section id="control-guide" aria-label="Keyboard controls"></section>
     <p>Hold away from your opponent to block high and mid attacks. Hold away and crouch to block lows. Standing kicks hit mid and crouching kicks hit low.</p>
     <p>Try light punch → light kick → heavy punch → heavy kick. Hold down and tap SPC after a hit to cancel for 50 meter.</p>
     <p>Projectile: tap down, then forward, then light or heavy punch. Forward is toward your opponent.</p>

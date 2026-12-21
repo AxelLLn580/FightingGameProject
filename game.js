@@ -269,7 +269,19 @@ function boot() {
   const titleCanvas = document.querySelector("#title-scene");
   const titleContext = titleCanvas.getContext("2d");
   const titleOptions = document.querySelector("#title-options");
-  const menuMotion = document.querySelector("#menu-motion");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bindingRows = document.querySelector("#binding-rows");
+  const bindingStatus = document.querySelector("#binding-status");
+  const controlGuide = document.querySelector("#control-guide");
+  const bindingActions = {
+    left: "Move left", right: "Move right", jump: "Jump", down: "Crouch",
+    lightPunch: "Light punch", lightKick: "Light kick",
+    heavyPunch: "Heavy punch", heavyKick: "Heavy kick", spc: "SPC",
+  };
+  const defaultBindings = bindings.map((player) => ({ ...player }));
+  const storageKey = "fighting-verse-keyboard";
+  const bindable = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Left|Right|Up|Down)|Space|BracketLeft|BracketRight|Comma|Period|Semicolon|Quote|Slash|Backslash|Minus|Equal)$/;
+  let pendingBinding = null;
   const trainingButton = document.querySelector("#open-training");
   const titleFighters = [fighter(0, "#72b9ff", 1), fighter(0, "#ffab67", -1)];
   const pointer = { x: 0, y: 0 };
@@ -289,6 +301,90 @@ function boot() {
   let accumulator = 0;
   let previous;
   let countdown = 0;
+
+  function keyName(code) {
+    const symbols = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
+      BracketLeft: "[", BracketRight: "]", Comma: ",", Period: ".", Semicolon: ";",
+      Quote: "'", Slash: "/", Backslash: "\\", Minus: "-", Equal: "=" };
+    return symbols[code] ?? code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, "Numpad ");
+  }
+  function applyBindings(layout) {
+    keys.clear();
+    bindings.forEach((player, index) => {
+      Object.assign(player, layout[index]);
+      Object.values(player).forEach((code) => keys.add(code));
+    });
+    held.clear();
+    pressed.clear();
+  }
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(storageKey));
+    if (Array.isArray(saved) && saved.length === bindings.length) {
+      const actions = Object.keys(bindingActions);
+      const layout = saved.map((player) => Object.fromEntries(actions.map((action) => [action, player?.[action]])));
+      const codes = layout.flatMap(Object.values);
+      if (codes.every((code) => typeof code === "string" && bindable.test(code))
+        && new Set(codes).size === codes.length) applyBindings(layout);
+    }
+  } catch {
+    // Storage may be unavailable for local files or private sessions.
+  }
+
+  function refreshBindings() {
+    for (const button of bindingRows.querySelectorAll("button")) {
+      const { player, action } = button.dataset;
+      button.textContent = keyName(bindings[Number(player)][action]);
+      button.setAttribute("aria-label", `Player ${Number(player) + 1} ${bindingActions[action]}, ${button.textContent}`);
+    }
+    controlGuide.replaceChildren(...bindings.map((player, index) => {
+      const group = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = `Player ${index + 1}`;
+      group.append(title);
+      const summary = document.createElement("p");
+      summary.textContent = Object.entries(bindingActions)
+        .map(([action, label]) => `${keyName(player[action])} ${label}`).join(" · ");
+      group.append(summary);
+      return group;
+    }));
+  }
+  function saveBindings(message) {
+    refreshBindings();
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(bindings));
+      bindingStatus.textContent = message;
+    } catch {
+      bindingStatus.textContent = `${message} Available for this session.`;
+    }
+  }
+  for (const [action, label] of Object.entries(bindingActions)) {
+    const row = bindingRows.insertRow();
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = label;
+    row.append(heading);
+    bindings.forEach((player, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.player = index;
+      button.dataset.action = action;
+      button.addEventListener("click", () => {
+        pendingBinding = { index, action };
+        bindingStatus.textContent = `Press a key for Player ${index + 1} · ${label}. Esc cancels.`;
+      });
+      row.insertCell().append(button);
+    });
+  }
+  refreshBindings();
+  document.querySelector("#reset-bindings").addEventListener("click", () => {
+    pendingBinding = null;
+    applyBindings(defaultBindings);
+    saveBindings("Default bindings restored.");
+  });
+  titleOptions.addEventListener("close", () => {
+    pendingBinding = null;
+    bindingStatus.textContent = "Select a binding to change it.";
+  });
 
   function reset() {
     const halfSpacing = training ? 23 : 75;
@@ -312,7 +408,6 @@ function boot() {
   trainingButton.addEventListener("click", () => startGame(true));
   document.querySelector("#open-versus").addEventListener("click", () => startGame(false));
   document.querySelector("#open-options").addEventListener("click", () => titleOptions.showModal());
-  menuMotion.checked = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   titleScreen.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch" || titleOptions.open) return;
     const bounds = titleScreen.getBoundingClientRect();
@@ -338,6 +433,30 @@ function boot() {
   });
   document.querySelector("#reset").addEventListener("click", reset);
   window.addEventListener("keydown", (event) => {
+    if (titleOptions.open && pendingBinding) {
+      if (event.code === "Tab") return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === "Escape") {
+        pendingBinding = null;
+        bindingStatus.textContent = "Select a binding to change it.";
+        return;
+      }
+      const { index, action } = pendingBinding;
+      const code = inputCode(event);
+      if (!bindable.test(code) || event.ctrlKey || event.altKey || event.metaKey) {
+        bindingStatus.textContent = "Choose a letter, number, arrow, space, or punctuation key.";
+      } else if (code !== bindings[index][action] && keys.has(code)) {
+        bindingStatus.textContent = `${keyName(code)} is already assigned. Choose another key.`;
+      } else {
+        const layout = bindings.map((player) => ({ ...player }));
+        layout[index][action] = code;
+        pendingBinding = null;
+        applyBindings(layout);
+        saveBindings(`Player ${index + 1} · ${bindingActions[action]} set to ${keyName(code)}.`);
+      }
+      return;
+    }
     if (gameScreen.hidden) return;
     if (event.code === "Escape" && training) {
       event.preventDefault();
@@ -673,8 +792,8 @@ function boot() {
       titleCanvas.width = pixelWidth;
       titleCanvas.height = pixelHeight;
     }
-    const targetX = menuMotion.checked ? clamp(pointer.x, -1, 1) * 24 : 0;
-    const targetY = menuMotion.checked ? clamp(pointer.y, -1, 1) * 14 : 0;
+    const targetX = reduceMotion ? 0 : clamp(pointer.x, -1, 1) * 24;
+    const targetY = reduceMotion ? 0 : clamp(pointer.y, -1, 1) * 14;
     const easing = 1 - Math.exp(-elapsed / 130);
     menuCamera.x += (targetX - menuCamera.x) * easing;
     menuCamera.y += (targetY - menuCamera.y) * easing;
@@ -690,7 +809,7 @@ function boot() {
     ctx.scale(scale, scale);
     titleFighters.forEach((player, index) => {
       player.x = width * (index === 0 ? 0.18 : 0.82) / scale;
-      if (menuMotion.checked) player.idlePhase += elapsed * 0.004;
+      if (!reduceMotion) player.idlePhase += elapsed * 0.004;
       ctx.save();
       ctx.translate(0, fighterGround / scale - FLOOR);
       drawFighter(player);
