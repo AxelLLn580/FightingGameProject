@@ -682,14 +682,11 @@ function boot() {
     ctx = titleContext;
     ctx.setTransform(density, 0, 0, density, 0, 0);
     box(0, 0, width, height, "#000");
-    const scale = Math.min(width / 420, height / 220, 3.4);
-    const fighterGround = height * 0.78;
-    const waistline = fighterGround - 43 * scale;
+    const scale = Math.min(width / 290, height / 135, 5.25);
+    // Keep the waist below the viewport even when the camera pans upward.
+    const fighterGround = height + 14 + 44 * scale;
     ctx.save();
     ctx.translate(-menuCamera.x, -menuCamera.y);
-    ctx.beginPath();
-    ctx.rect(-24, -14, width + 48, waistline + 14);
-    ctx.clip();
     ctx.scale(scale, scale);
     titleFighters.forEach((player, index) => {
       player.x = width * (index === 0 ? 0.18 : 0.82) / scale;
