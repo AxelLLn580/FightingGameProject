@@ -765,7 +765,7 @@ function boot() {
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
-    if (!training || showDistanceRuler.checked) drawDistanceRuler(players, centerX);
+    if (training && showDistanceRuler.checked) drawDistanceRuler(players, centerX);
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
