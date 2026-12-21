@@ -30,7 +30,7 @@ const projectiles = {
 const dragonPunches = {
   lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8 },
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
-  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 31, rank: 5, height: "mid", rise: 8, launch: 9, enhanced: true },
+  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true },
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
@@ -133,7 +133,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const normal = moves[name];
     const move = special || (player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal);
     const current = player.attack;
-    const launchFollowUp = current?.move.launch && !special && !grounded(player)
+    const launchFollowUp = current?.move.launch && !special
       && current.age >= current.move.startup + current.move.active;
     const chain = current?.hit && (move.rank > current.move.rank || launchFollowUp);
     if ((!player.attack || chain) && (!special || grounded(player))) {
@@ -638,7 +638,7 @@ function boot() {
     const kick = attack?.move.kick;
     const lightKickSide = color === "#72b9ff" ? 1 : -1;
     const kickSide = attack?.name === "lightKick" ? lightKickSide : -lightKickSide;
-    const risingPunch = attack?.move.rise;
+    const risingPunch = attack?.move.rise || attack?.move.launch;
     const punchSide = attack?.name === "lightPunch" || attack?.name === "lightDragonPunch" ? -1 : 1;
     if (release > 0.45 && !attack.move.speed) {
       const reach = attack.move.rank < 3 ? 56 : 76;

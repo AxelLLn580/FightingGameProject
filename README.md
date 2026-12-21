@@ -19,7 +19,7 @@ On the ground, press **down → forward + punch** to fire a projectile. Forward 
 
 On the ground, press **forward → down + punch** for a dragon punch. Light starts in 6 frames and deals 19 base damage. Heavy starts in 11 frames, rises higher, and deals 31 base damage.
 
-Press **Light Punch + Heavy Punch** after either motion for its EX version. EX Projectile starts in 8 frames and deals 34 base damage. EX Dragon Punch starts in 5 frames, deals 42 base damage, and launches the opponent on hit. Follow it with an aerial light punch to start a juggle.
+Press **Light Punch + Heavy Punch** after either motion for its EX version. EX Projectile starts in 8 frames and deals 34 base damage. EX Dragon Punch starts in 5 frames, deals 42 base damage, and launches the opponent while the attacker stays grounded. Time a light punch as the opponent falls to continue the combo.
 
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
