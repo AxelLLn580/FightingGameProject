@@ -177,11 +177,17 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   record.contactAge = age;
   to.impact = { frames: 12, x: to.x - direction * 15,
     y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction, rank: move.rank, blocked };
+  const pushDirection = Math.sign(to.x - from.x) || direction;
+  to.x = clamp(to.x + pushDirection * (blocked ? 20 : 6),
+    Math.max(STAGE_EDGE, from.x - MAX_FIGHTER_DISTANCE),
+    Math.min(STAGE_WIDTH - STAGE_EDGE, from.x + MAX_FIGHTER_DISTANCE));
+  from.x = clamp(from.x - pushDirection * (blocked ? 8 : 12),
+    Math.max(STAGE_EDGE, to.x - MAX_FIGHTER_DISTANCE),
+    Math.min(STAGE_WIDTH - STAGE_EDGE, to.x + MAX_FIGHTER_DISTANCE));
   if (blocked) {
     from.combo = 0;
     to.stun = BLOCKSTUN;
     to.blockstun = true;
-    to.x += direction * 20;
     return;
   }
 
@@ -195,7 +201,6 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.attack = null;
   to.blockstun = false;
   to.stun = move.stun;
-  to.x += direction * 6;
   if (!grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
