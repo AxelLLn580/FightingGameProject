@@ -13,6 +13,7 @@ const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
 const KNOCKDOWN_ADVANTAGE = 8;
+const KNOCKDOWN_FALL_FRAMES = 15;
 const MOTION_WINDOW = 36;
 const SPECIAL_BUFFER_FRAMES = 14;
 const EX_CHORD_FRAMES = 3;
@@ -66,7 +67,8 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, blockstun: false, knockedDown: false, attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
+    stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
+    attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
     motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
 }
@@ -74,6 +76,7 @@ function fighter(x, color, facing) {
 function updateFighter(player, opponent, controls, held, pressed) {
   const waitingForLanding = player.knockedDown && !grounded(player);
   player.stun = Math.max(waitingForLanding ? 1 : 0, player.stun - 1);
+  if (player.knockedDown) player.downFrames++;
   if (!player.stun) {
     player.blockstun = false;
     player.knockedDown = false;
@@ -274,6 +277,8 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.attack = null;
   to.blockstun = false;
   to.knockedDown = Boolean(move.knockdown);
+  to.downFrames = 0;
+  to.downDirection = pushDirection;
   to.stun = hitStun(move, age);
   if (move.launch) {
     to.vy = -move.launch;
@@ -699,9 +704,14 @@ function boot() {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(facing, 1);
-    if (player.knockedDown && !airborne) {
-      ctx.translate(38, -15);
-      ctx.rotate(-Math.PI / 2);
+    if (player.knockedDown) {
+      const fall = clamp(player.downFrames / KNOCKDOWN_FALL_FRAMES, 0, 1);
+      const turn = fall * fall * (3 - 2 * fall);
+      const down = turn * (airborne ? 1 : clamp(stun / 5, 0, 1));
+      const away = player.downDirection * facing;
+      const hop = airborne ? 0 : Math.sin(Math.PI * fall) * 47;
+      ctx.translate(-away * 38 * down, -15 * down - hop);
+      ctx.rotate(away * down * Math.PI / 2);
     }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
