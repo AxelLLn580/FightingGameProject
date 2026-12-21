@@ -143,6 +143,9 @@ function updateFighter(player, opponent, controls, held, pressed) {
       player.buffer = null;
     }
   }
+  if (player.attack?.move.launch && grounded(player) && pressed.has(controls.jump)) {
+    player.vy = -12;
+  }
   if (player.attack || player.crouching) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
