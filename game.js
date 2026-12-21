@@ -112,7 +112,10 @@ function updateFighter(player, opponent, controls, held, pressed) {
       if (!pressed.has(controls[name])) continue;
       const family = grounded(player) && player.motionSpecial;
       const special = family?.[name];
-      player.buffer = { name, special, frames: special ? SPECIAL_BUFFER_FRAMES : 9 };
+      // A projectile entered during EX DP can wait for its recovery to end.
+      const recovery = player.attack?.move.launch && family === projectiles
+        ? player.attack.move.total - player.attack.age : 0;
+      player.buffer = { name, special, frames: special ? Math.max(SPECIAL_BUFFER_FRAMES, recovery + 2) : 9 };
       if (special) {
         const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
         if (pressed.has(otherPunch)) {
@@ -157,7 +160,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.vy = -12;
   }
   const steeringJump = launchAttack && (!grounded(player) || player.vy < 0);
-  if (!steeringJump && (player.attack || player.crouching)) return;
+  if ((player.attack && !launchAttack) || (player.crouching && !steeringJump)) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
   const walkSpeed = direction === -player.facing ? 2.88 : 3.84;
