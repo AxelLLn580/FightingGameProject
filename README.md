@@ -21,6 +21,8 @@ On the ground, press **forward → down + punch** for a dragon punch. Light star
 
 Press **Light Punch + Heavy Punch** after either motion for its EX version. EX Projectile starts in 8 frames and deals 34 base damage. EX Dragon Punch starts in 5 frames, deals 42 base damage, and launches the opponent. The attacker can jump using the jump input. Time a light punch as the opponent falls to continue the combo.
 
+Press **down → back + kick** for a dive kick. On the ground, light is a short low slide and heavy is a longer mid slide. In the air, light dives steeply at a slower speed and heavy dives faster at a shallower angle.
+
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
 Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. After landing a hit, hold down and tap SPC to spend 50 meter and end your move early. Standalone SPC is reserved for a future action. Consecutive hits deal progressively less damage.

@@ -33,6 +33,16 @@ const dragonPunches = {
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
   ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true },
 };
+const diveKicks = {
+  ground: {
+    lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, travel: 4 },
+    heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, travel: 7 },
+  },
+  air: {
+    lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8 },
+    heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6 },
+  },
+};
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
   { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "Numpad4", heavyPunch: "Numpad8", lightKick: "Numpad5", heavyKick: "Numpad6", spc: "Numpad7" },
@@ -79,18 +89,21 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
   const wantsCancel = pressed.has(controls.spc) && held.has(controls.down);
   const forward = player.facing === 1 ? controls.right : controls.left;
+  const back = player.facing === 1 ? controls.left : controls.right;
   player.motionFrames = Math.max(0, player.motionFrames - 1);
   if (!player.motionFrames || player.motionFacing !== player.facing) {
     player.motionDirection = null;
     player.motionSpecial = null;
   }
   for (const code of pressed) {
-    if (code !== controls.down && code !== forward) continue;
-    const direction = code === forward ? "forward" : "down";
+    if (code !== controls.down && code !== forward && code !== back) continue;
+    const direction = code === forward ? "forward" : code === back ? "back" : "down";
     if (player.motionDirection && direction !== player.motionDirection) {
-      player.motionSpecial = direction === "down" ? dragonPunches : projectiles;
-    } else if (!player.motionDirection && direction === "forward" && held.has(controls.down)) {
-      player.motionSpecial = projectiles;
+      player.motionSpecial = player.motionDirection === "down"
+        ? (direction === "back" ? diveKicks : projectiles)
+        : direction === "down" && player.motionDirection === "forward" ? dragonPunches : null;
+    } else if (!player.motionDirection && direction !== "down" && held.has(controls.down)) {
+      player.motionSpecial = direction === "back" ? diveKicks : projectiles;
     }
     player.motionDirection = direction;
     player.motionFacing = player.facing;
@@ -98,7 +111,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
   // Rolling from down-forward to forward completes the projectile motion.
   if (player.motionDirection === "down" && !held.has(controls.down)
-    && held.has(forward) && !held.has(player.facing === 1 ? controls.left : controls.right)) {
+    && held.has(forward) && !held.has(back)) {
     player.motionDirection = "forward";
     player.motionSpecial = projectiles;
   }
@@ -110,18 +123,19 @@ function updateFighter(player, opponent, controls, held, pressed) {
     if (pending?.chordFrames) pending.chordFrames--;
     for (const name of Object.keys(moves)) {
       if (!pressed.has(controls[name])) continue;
-      const family = grounded(player) && player.motionSpecial;
+      const family = player.motionSpecial === diveKicks
+        ? diveKicks[grounded(player) ? "ground" : "air"]
+        : grounded(player) && player.motionSpecial;
       const special = family?.[name];
-      // A projectile entered during EX DP can wait for its recovery to end.
-      const recovery = player.attack?.move.launch && family === projectiles
-        ? player.attack.move.total - player.attack.age : 0;
-      player.buffer = { name, special, frames: special ? Math.max(SPECIAL_BUFFER_FRAMES, recovery + 2) : 9 };
+      player.buffer = { name, special, frames: special ? SPECIAL_BUFFER_FRAMES : 9 };
       if (special) {
-        const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
-        if (pressed.has(otherPunch)) {
-          player.buffer.special = family.ex;
-        } else {
-          Object.assign(player.buffer, { otherPunch, enhanced: family.ex, chordFrames: EX_CHORD_FRAMES });
+        if (family.ex) {
+          const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
+          if (pressed.has(otherPunch)) {
+            player.buffer.special = family.ex;
+          } else {
+            Object.assign(player.buffer, { otherPunch, enhanced: family.ex, chordFrames: EX_CHORD_FRAMES });
+          }
         }
         player.motionFrames = 0;
         player.motionDirection = null;
@@ -148,7 +162,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const launchFollowUp = current?.move.launch && !special
       && current.age >= current.move.startup + current.move.active;
     const chain = current?.hit && (move.rank > current.move.rank || launchFollowUp);
-    if ((!player.attack || chain) && (!special || grounded(player))) {
+    if ((!player.attack || chain) && (!special || grounded(player) !== Boolean(special.descent))) {
       const record = { name: special ? move.name : name, move, contactAge: move.startup, damage: move.damage };
       player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false };
       player.lastMove = record;
@@ -156,11 +170,16 @@ function updateFighter(player, opponent, controls, held, pressed) {
     }
   }
   const launchAttack = player.attack?.move.launch;
+  const dive = player.attack?.move;
+  if (dive?.travel && active(player.attack) && grounded(player) !== Boolean(dive.descent)) {
+    player.x += player.facing * dive.travel;
+    if (dive.descent) player.vy = dive.descent;
+  }
   if (launchAttack && grounded(player) && pressed.has(controls.jump)) {
     player.vy = -12;
   }
   const steeringJump = launchAttack && (!grounded(player) || player.vy < 0);
-  if ((player.attack && !launchAttack) || (player.crouching && !steeringJump)) return;
+  if (!steeringJump && (player.attack || player.crouching)) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
   const walkSpeed = direction === -player.facing ? 2.88 : 3.84;
@@ -176,6 +195,7 @@ function active(attack) {
 function contact(from, to, controls, held, autoBlock = false) {
   const attack = from.attack;
   if (!active(attack) || attack.spent) return null;
+  if (attack.move.descent && grounded(from)) return null;
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
   attack.spent = true;
@@ -658,7 +678,8 @@ function boot() {
     }
     const kick = attack?.move.kick;
     const lightKickSide = color === "#72b9ff" ? 1 : -1;
-    const kickSide = attack?.name === "lightKick" ? lightKickSide : -lightKickSide;
+    const lightKick = kick && attack.name.startsWith("light");
+    const kickSide = lightKick ? lightKickSide : -lightKickSide;
     const risingPunch = attack?.move.rise || attack?.move.launch;
     const punchSide = attack?.name === "lightPunch" || attack?.name === "lightDragonPunch" ? -1 : 1;
     if (release > 0.45 && !attack.move.speed) {
@@ -682,10 +703,10 @@ function boot() {
         -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
       if (kick && side === kickSide) {
-        const heavy = attack.name === "heavyKick";
+        const heavy = !lightKick;
         foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
-        const liftHeight = attack.move.height === "low" ? 18 : heavy ? 48 : 29;
-        foot[1] -= liftHeight * release + 18 * anticipation;
+        const liftHeight = attack.move.descent ? -18 : attack.move.height === "low" ? 18 : heavy ? 48 : 29;
+        foot[1] = Math.min(airborne ? 24 : -4, foot[1] - liftHeight * release - 18 * anticipation);
         knee[0] += 20 * release + 9 * anticipation;
         knee[1] -= (heavy ? 21 : 10) * release + 14 * anticipation;
       }
