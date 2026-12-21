@@ -1,8 +1,8 @@
-# Switchyard
+# Fighting-Verse
 
-Switchyard is an original 2D fighting game prototype with combo chains, directional blocking, and meter cancels.
+Fighting-Verse is an original 2D fighting game prototype with combo chains, directional blocking, and meter cancels.
 
-Open `index.html` in a desktop browser. Practice mode starts you next to a stationary dummy. Use **Switch to local versus** for a two-player match on one keyboard.
+Open `index.html` in a desktop browser. Choose **Training Room** to practice with a stationary dummy or **Local Versus** for a two-player match on one keyboard.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |

@@ -262,7 +262,18 @@ function step(players, held, pressed, training, dummyBlocks = false) {
 
 function boot() {
   const canvas = document.querySelector("#arena");
-  const ctx = canvas.getContext("2d");
+  const arenaContext = canvas.getContext("2d");
+  let ctx = arenaContext;
+  const titleScreen = document.querySelector("#title-screen");
+  const gameScreen = document.querySelector("#game-screen");
+  const titleCanvas = document.querySelector("#title-scene");
+  const titleContext = titleCanvas.getContext("2d");
+  const titleOptions = document.querySelector("#title-options");
+  const menuMotion = document.querySelector("#menu-motion");
+  const trainingButton = document.querySelector("#open-training");
+  const titleFighters = [fighter(0, "#72b9ff", 1), fighter(0, "#ffab67", -1)];
+  const pointer = { x: 0, y: 0 };
+  const menuCamera = { x: 0, y: 0 };
   const mode = document.querySelector("#mode");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
@@ -289,12 +300,37 @@ function boot() {
     previous = undefined;
     countdown = training ? 0 : VERSUS_COUNTDOWN_MS;
   }
-  mode.addEventListener("click", () => {
-    training = !training;
+  function startGame(practice) {
+    training = practice;
+    titleScreen.hidden = true;
+    gameScreen.hidden = false;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
     practiceHint.hidden = !training;
     reset();
+    canvas.focus();
+  }
+  trainingButton.addEventListener("click", () => startGame(true));
+  document.querySelector("#open-versus").addEventListener("click", () => startGame(false));
+  document.querySelector("#open-options").addEventListener("click", () => titleOptions.showModal());
+  menuMotion.checked = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  titleScreen.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch" || titleOptions.open) return;
+    const bounds = titleScreen.getBoundingClientRect();
+    pointer.x = ((event.clientX - bounds.left) / bounds.width - 0.5) * 2;
+    pointer.y = ((event.clientY - bounds.top) / bounds.height - 0.5) * 2;
   });
+  titleScreen.addEventListener("pointerleave", () => {
+    pointer.x = 0;
+    pointer.y = 0;
+  });
+  document.querySelector("#home").addEventListener("click", () => {
+    gameScreen.hidden = true;
+    titleScreen.hidden = false;
+    held.clear();
+    pressed.clear();
+    trainingButton.focus();
+  });
+  mode.addEventListener("click", () => startGame(!training));
   practiceMenu.addEventListener("close", () => {
     accumulator = 0;
     previous = undefined;
@@ -302,6 +338,7 @@ function boot() {
   });
   document.querySelector("#reset").addEventListener("click", reset);
   window.addEventListener("keydown", (event) => {
+    if (gameScreen.hidden) return;
     if (event.code === "Escape" && training) {
       event.preventDefault();
       if (event.repeat) return;
@@ -625,9 +662,51 @@ function boot() {
       label("Reset round to play again", WIDTH / 2, 254, 16, "#eef0e8", "center");
     }
   }
+  function drawTitle(elapsed) {
+    const width = titleCanvas.clientWidth;
+    const height = titleCanvas.clientHeight;
+    if (!width || !height) return;
+    const density = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelWidth = Math.round(width * density);
+    const pixelHeight = Math.round(height * density);
+    if (titleCanvas.width !== pixelWidth || titleCanvas.height !== pixelHeight) {
+      titleCanvas.width = pixelWidth;
+      titleCanvas.height = pixelHeight;
+    }
+    const targetX = menuMotion.checked ? clamp(pointer.x, -1, 1) * 24 : 0;
+    const targetY = menuMotion.checked ? clamp(pointer.y, -1, 1) * 14 : 0;
+    const easing = 1 - Math.exp(-elapsed / 130);
+    menuCamera.x += (targetX - menuCamera.x) * easing;
+    menuCamera.y += (targetY - menuCamera.y) * easing;
+
+    ctx = titleContext;
+    ctx.setTransform(density, 0, 0, density, 0, 0);
+    box(0, 0, width, height, "#000");
+    const scale = Math.min(width / 420, height / 220, 3.4);
+    ctx.save();
+    ctx.translate(-menuCamera.x, -menuCamera.y);
+    ctx.scale(scale, scale);
+    titleFighters.forEach((player, index) => {
+      player.x = width * (index === 0 ? 0.18 : 0.82) / scale;
+      if (menuMotion.checked) player.idlePhase += elapsed * 0.004;
+      ctx.save();
+      ctx.translate(0, height * 0.78 / scale - FLOOR);
+      drawFighter(player);
+      ctx.restore();
+    });
+    ctx.restore();
+    ctx = arenaContext;
+  }
+
   function frame(time) {
     const interval = 1000 / 60;
     const elapsed = time - (previous ?? time);
+    if (gameScreen.hidden) {
+      previous = time;
+      drawTitle(Math.min(100, elapsed));
+      requestAnimationFrame(frame);
+      return;
+    }
     if (countdown > 0) {
       countdown = Math.max(0, countdown - elapsed);
     } else if (!practiceMenu.open) {
