@@ -669,14 +669,21 @@ function boot() {
       ? clamp(Math.min(attack.age / attack.move.startup,
         (attack.move.startup + attack.move.active + 8 - attack.age) / 8), 0, 1) : 0;
     const slideBlend = slideProgress * slideProgress * (3 - 2 * slideProgress);
-    function slidePoint(point, targetX, targetY) {
-      point[0] += (targetX - point[0]) * slideBlend;
-      point[1] += (targetY - point[1]) * slideBlend;
+    const diving = airborne && Boolean(attack?.move.descent);
+    const diveBlend = diving ? clamp(attack.age / attack.move.startup, 0, 1) : 0;
+    const poseBlend = sliding ? slideBlend : diveBlend;
+    function blendPose(point, targetX, targetY) {
+      point[0] += (targetX - point[0]) * poseBlend;
+      point[1] += (targetY - point[1]) * poseBlend;
     }
     if (sliding) {
-      slidePoint(hip, -8, -12);
-      slidePoint(shoulder, -30, -24);
-      slidePoint(head, -42, -34);
+      blendPose(hip, -8, -12);
+      blendPose(shoulder, -30, -24);
+      blendPose(head, -42, -34);
+    } else if (diving) {
+      blendPose(hip, 7, -31);
+      blendPose(shoulder, -11, -54);
+      blendPose(head, -30, -76);
     }
 
     ctx.save();
@@ -724,8 +731,16 @@ function boot() {
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
       if (sliding) {
         const extended = side === kickSide;
-        slidePoint(knee, extended ? 19 : 4, extended ? -9 : -22);
-        slidePoint(foot, extended ? 48 : -25, extended ? -5 : -6);
+        blendPose(knee, extended ? 19 : 4, extended ? -9 : -22);
+        blendPose(foot, extended ? 48 : -25, extended ? -5 : -6);
+      } else if (diving) {
+        if (side === kickSide) {
+          blendPose(knee, lightKick ? 22 : 28, -16);
+          blendPose(foot, lightKick ? 36 : 48, -2);
+        } else {
+          blendPose(knee, 12, -49);
+          blendPose(foot, 29, -39);
+        }
       } else if (kick && side === kickSide) {
         const heavy = !lightKick;
         foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
@@ -745,8 +760,11 @@ function boot() {
       let hand = [shoulder[0] + (right ? 7 : 26) - swing * 21,
         shoulder[1] + (right ? -2 : 6) + moving * 18 + breath * 1.5];
       if (sliding) {
-        slidePoint(elbow, right ? -42 : -17, right ? -11 : -18);
-        slidePoint(hand, right ? -48 : -6, right ? -5 : -25);
+        blendPose(elbow, right ? -42 : -17, right ? -11 : -18);
+        blendPose(hand, right ? -48 : -6, right ? -5 : -25);
+      } else if (diving) {
+        blendPose(elbow, right ? -9 : -36, right ? -74 : -51);
+        blendPose(hand, right ? 4 : -28, right ? -67 : -38);
       } else if (attack?.move.speed) {
         elbow[0] += 14 * release - 8 * anticipation;
         hand[0] += 23 * release - 19 * anticipation;
