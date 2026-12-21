@@ -663,6 +663,20 @@ function boot() {
     const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
+    const sliding = !airborne && attack?.move.travel && !attack.move.descent;
+    const slideProgress = sliding
+      ? clamp(Math.min(attack.age / attack.move.startup,
+        (attack.move.startup + attack.move.active + 8 - attack.age) / 8), 0, 1) : 0;
+    const slideBlend = slideProgress * slideProgress * (3 - 2 * slideProgress);
+    function slidePoint(point, targetX, targetY) {
+      point[0] += (targetX - point[0]) * slideBlend;
+      point[1] += (targetY - point[1]) * slideBlend;
+    }
+    if (sliding) {
+      slidePoint(hip, -8, -12);
+      slidePoint(shoulder, -30, -24);
+      slidePoint(head, -42, -34);
+    }
 
     ctx.save();
     ctx.translate(x, y);
@@ -682,7 +696,12 @@ function boot() {
     const kickSide = lightKick ? lightKickSide : -lightKickSide;
     const risingPunch = attack?.move.rise || attack?.move.launch;
     const punchSide = attack?.name === "lightPunch" || attack?.name === "lightDragonPunch" ? -1 : 1;
-    if (release > 0.45 && !attack.move.speed) {
+    if (sliding && active(attack)) {
+      ctx.globalAlpha = 0.45;
+      strokePath([[-56, -3], [-21, -3]], color, 2);
+      strokePath([[-46, -8], [-31, -8]], "#eef0e8", 1);
+      ctx.globalAlpha = 1;
+    } else if (!sliding && release > 0.45 && !attack.move.speed) {
       const reach = attack.move.rank < 3 ? 56 : 76;
       const height = risingPunch ? -41 : attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
@@ -702,7 +721,11 @@ function boot() {
       const foot = [(rear ? -17 : 15) * (1 - moving) + swing * 24,
         -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
-      if (kick && side === kickSide) {
+      if (sliding) {
+        const extended = side === kickSide;
+        slidePoint(knee, extended ? 19 : 4, extended ? -9 : -22);
+        slidePoint(foot, extended ? (lightKick ? 48 : 59) : -25, extended ? -5 : -6);
+      } else if (kick && side === kickSide) {
         const heavy = !lightKick;
         foot[0] += ((heavy ? 60 : 47) - foot[0]) * release - 11 * anticipation;
         const liftHeight = attack.move.descent ? -18 : attack.move.height === "low" ? 18 : heavy ? 48 : 29;
@@ -720,7 +743,10 @@ function boot() {
       let elbow = [armRoot[0] + (right ? -5 : 7) - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + (right ? 7 : 26) - swing * 21,
         shoulder[1] + (right ? -2 : 6) + moving * 18 + breath * 1.5];
-      if (attack?.move.speed) {
+      if (sliding) {
+        slidePoint(elbow, right ? -42 : -17, right ? -11 : -18);
+        slidePoint(hand, right ? -48 : -6, right ? -5 : -25);
+      } else if (attack?.move.speed) {
         elbow[0] += 14 * release - 8 * anticipation;
         hand[0] += 23 * release - 19 * anticipation;
       } else if (attack && !kick && side === punchSide) {
