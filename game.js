@@ -93,6 +93,12 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.motionFacing = player.facing;
     player.motionFrames = MOTION_WINDOW;
   }
+  // Rolling from down-forward to forward completes the projectile motion.
+  if (player.motionDirection === "down" && !held.has(controls.down)
+    && held.has(forward) && !held.has(player.facing === 1 ? controls.left : controls.right)) {
+    player.motionDirection = "forward";
+    player.motionSpecial = projectiles;
+  }
   const pending = player.buffer;
   if (pending?.chordFrames && pressed.has(pending.otherPunch)) {
     pending.special = pending.enhanced;
@@ -143,14 +149,16 @@ function updateFighter(player, opponent, controls, held, pressed) {
       player.buffer = null;
     }
   }
-  if (player.attack?.move.launch && grounded(player) && pressed.has(controls.jump)) {
+  const launchAttack = player.attack?.move.launch;
+  if (launchAttack && grounded(player) && pressed.has(controls.jump)) {
     player.vy = -12;
   }
-  if (player.attack || player.crouching) return;
+  const steeringJump = launchAttack && (!grounded(player) || player.vy < 0);
+  if (!steeringJump && (player.attack || player.crouching)) return;
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
   const walkSpeed = direction === -player.facing ? 2.88 : 3.84;
-  player.x += direction * (grounded(player) ? walkSpeed : 3.5);
+  player.x += direction * (grounded(player) && !steeringJump ? walkSpeed : 3.5);
   if (grounded(player) && pressed.has(controls.jump)) player.vy = -12;
   return direction;
 }
@@ -184,6 +192,10 @@ function projectileHits(from, to, controls, held, autoBlock) {
   }
   const hits = [];
   from.projectiles = from.projectiles.filter((shot) => {
+    if (shot.attack.move.enhanced && shot.age === shot.attack.move.startup) {
+      shot.age++;
+      return true;
+    }
     const previousX = shot.x;
     if (shot.age > shot.attack.move.startup) shot.x += shot.direction * shot.attack.move.speed;
     const near = to.x >= Math.min(previousX, shot.x) - 22 && to.x <= Math.max(previousX, shot.x) + 22;
