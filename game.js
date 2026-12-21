@@ -12,8 +12,9 @@ const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
-const MOTION_WINDOW = 24;
-const EX_CHORD_FRAMES = 2;
+const MOTION_WINDOW = 36;
+const SPECIAL_BUFFER_FRAMES = 14;
+const EX_CHORD_FRAMES = 3;
 const VERSUS_COUNTDOWN_MS = 3000;
 const GRAVITY = 0.62;
 const moves = {
@@ -88,6 +89,8 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const direction = code === forward ? "forward" : "down";
     if (player.motionDirection && direction !== player.motionDirection) {
       player.motionSpecial = direction === "down" ? dragonPunches : projectiles;
+    } else if (!player.motionDirection && direction === "forward" && held.has(controls.down)) {
+      player.motionSpecial = projectiles;
     }
     player.motionDirection = direction;
     player.motionFacing = player.facing;
@@ -109,7 +112,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
       if (!pressed.has(controls[name])) continue;
       const family = grounded(player) && player.motionSpecial;
       const special = family?.[name];
-      player.buffer = { name, special, frames: 9 };
+      player.buffer = { name, special, frames: special ? SPECIAL_BUFFER_FRAMES : 9 };
       if (special) {
         const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
         if (pressed.has(otherPunch)) {
@@ -192,12 +195,12 @@ function projectileHits(from, to, controls, held, autoBlock) {
   }
   const hits = [];
   from.projectiles = from.projectiles.filter((shot) => {
-    if (shot.attack.move.enhanced && shot.age === shot.attack.move.startup) {
+    if (shot.age === shot.attack.move.startup) {
       shot.age++;
       return true;
     }
     const previousX = shot.x;
-    if (shot.age > shot.attack.move.startup) shot.x += shot.direction * shot.attack.move.speed;
+    shot.x += shot.direction * shot.attack.move.speed;
     const near = to.x >= Math.min(previousX, shot.x) - 22 && to.x <= Math.max(previousX, shot.x) + 22;
     if (near && shot.y >= to.y - (to.crouching ? 85 : 110) && shot.y <= to.y) {
       hits.push(makeHit(from, to, shot.attack, shot.age, shot.direction, controls, held, autoBlock));
