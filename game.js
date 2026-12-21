@@ -13,6 +13,7 @@ const MAX_HEALTH = 300;
 const CANCEL_COST = 50;
 const BLOCKSTUN = 10;
 const MOTION_WINDOW = 24;
+const EX_CHORD_FRAMES = 2;
 const VERSUS_COUNTDOWN_MS = 3000;
 const GRAVITY = 0.62;
 const moves = {
@@ -24,10 +25,12 @@ const moves = {
 const projectiles = {
   lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
   heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
+  ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true },
 };
 const dragonPunches = {
   lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8 },
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11 },
+  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 31, rank: 5, height: "mid", rise: 12, enhanced: true },
 };
 const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
@@ -90,14 +93,29 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.motionFacing = player.facing;
     player.motionFrames = MOTION_WINDOW;
   }
-  for (const name of Object.keys(moves)) {
-    if (!pressed.has(controls[name])) continue;
-    const special = grounded(player) && player.motionSpecial?.[name];
-    player.buffer = { name, special, frames: 9 };
-    if (special) {
-      player.motionFrames = 0;
-      player.motionDirection = null;
-      player.motionSpecial = null;
+  const pending = player.buffer;
+  if (pending?.chordFrames && pressed.has(pending.otherPunch)) {
+    pending.special = pending.enhanced;
+    pending.chordFrames = 0;
+  } else {
+    if (pending?.chordFrames) pending.chordFrames--;
+    for (const name of Object.keys(moves)) {
+      if (!pressed.has(controls[name])) continue;
+      const family = grounded(player) && player.motionSpecial;
+      const special = family?.[name];
+      player.buffer = { name, special, frames: 9 };
+      if (special) {
+        const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
+        if (pressed.has(otherPunch)) {
+          player.buffer.special = family.ex;
+        } else {
+          Object.assign(player.buffer, { otherPunch, enhanced: family.ex, chordFrames: EX_CHORD_FRAMES });
+        }
+        player.motionFrames = 0;
+        player.motionDirection = null;
+        player.motionSpecial = null;
+        break;
+      }
     }
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
@@ -109,6 +127,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.cancelFlash = 13;
   }
 
+  if (player.buffer?.chordFrames) return;
   if (player.buffer) {
     const { name, special } = player.buffer;
     const normal = moves[name];
@@ -495,7 +514,7 @@ function boot() {
     if (last) {
       const recovery = Math.max(0, last.move.total - last.contactAge);
       const signed = (frames) => frames >= 0 ? `+${frames}` : String(frames);
-      values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase();
+      values[0] = last.name.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^ex /, "EX ");
       values[1] = last.move.height[0].toUpperCase() + last.move.height.slice(1);
       values[2] = String(last.move.startup);
       values[3] = signed(last.move.stun - recovery);
@@ -621,7 +640,8 @@ function boot() {
       const height = risingPunch ? -41 : attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
       ctx.globalAlpha = release * 0.55;
-      polygon([[15, origin + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, origin - 5]], color);
+      polygon([[15, origin + 14], [reach, shoulder[1] + height], [reach + 13, shoulder[1] + height - 12], [36, origin - 5]],
+        attack.move.enhanced ? "#ffd36b" : color);
       ctx.globalAlpha = 1;
     }
     const shadow = color === "#72b9ff" ? "#4674aa" : "#ba6445";
@@ -678,10 +698,10 @@ function boot() {
     ctx.restore();
   }
   function drawProjectile({ x, y, attack }, color) {
-    const radius = attack.move.speed > 5 ? 14 : 10;
+    const radius = attack.move.enhanced ? 18 : attack.move.speed > 5 ? 14 : 10;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.fillStyle = attack.move.enhanced ? "#ffd36b" : color;
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#172237";
