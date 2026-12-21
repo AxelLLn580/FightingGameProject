@@ -291,6 +291,7 @@ function boot() {
   const titleFighters = [fighter(0, "#72b9ff", 1), fighter(0, "#ffab67", -1)];
   const pointer = { x: 0, y: 0 };
   const menuCamera = { x: 0, y: 0 };
+  let flameTime = 0;
   const mode = document.querySelector("#mode");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
@@ -787,6 +788,54 @@ function boot() {
       label("Reset round to play again", WIDTH / 2, 254, 16, "#eef0e8", "center");
     }
   }
+  function drawTitleFire(width, height) {
+    const flameSize = Math.min(height * 0.67, width * 0.64);
+    const base = height + 12;
+    ctx.save();
+    ctx.translate(-menuCamera.x * 0.4, -menuCamera.y * 0.35);
+    for (const side of [0.15, 0.85]) {
+      const center = width * side;
+      const glow = ctx.createRadialGradient(center, height, 0, center, height, flameSize);
+      glow.addColorStop(0, "#104cbf");
+      glow.addColorStop(0.58, "#071d53");
+      glow.addColorStop(1, "#0000");
+      ctx.fillStyle = glow;
+      ctx.fillRect(center - flameSize, height - flameSize, 2 * flameSize, flameSize + 16);
+
+      for (let layer = 0; layer < 3; layer++) {
+        const layerHeight = flameSize * (1 - layer * 0.19);
+        const heat = ctx.createLinearGradient(0, base, 0, base - layerHeight);
+        heat.addColorStop(0, ["#123ca4", "#206ee9", "#83dfff"][layer]);
+        heat.addColorStop(0.46, ["#102975", "#1755be", "#388df0"][layer]);
+        heat.addColorStop(1, "#10285b00");
+        ctx.fillStyle = heat;
+        for (let plume = 0; plume < 6; plume++) {
+          const phase = flameTime * (2 + layer * 0.43) + plume * 1.87 + side * 8 + layer;
+          const x = center + (plume - 2.5) * flameSize * 0.13;
+          const reach = layerHeight * (0.61 + 0.22 * Math.sin(phase) + 0.1 * Math.cos(phase * 1.8));
+          const bend = flameSize * 0.11 * Math.sin(phase * 0.78);
+          const spread = flameSize * (0.13 - layer * 0.029);
+          ctx.beginPath();
+          ctx.moveTo(x - spread, base);
+          ctx.bezierCurveTo(x - spread * 0.3, base - reach * 0.4,
+            x + bend - spread * 0.55, base - reach * 0.63, x + bend, base - reach);
+          ctx.bezierCurveTo(x + bend + spread * 0.2, base - reach * 0.62,
+            x + spread, base - reach * 0.33, x + spread, base);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      for (let ember = 0; ember < 14; ember++) {
+        const progress = (flameTime * (0.23 + (ember % 4) * 0.03) + ember * 0.173) % 1;
+        const x = center + Math.sin(ember * 2.4 + progress * 2) * flameSize * 0.36;
+        ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.64;
+        box(x, base - flameSize * progress, 2 + ember % 3, 2 + ember % 3, "#8cdeff");
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
   function drawTitle(elapsed) {
     const width = titleCanvas.clientWidth;
     const height = titleCanvas.clientHeight;
@@ -807,6 +856,8 @@ function boot() {
     ctx = titleContext;
     ctx.setTransform(density, 0, 0, density, 0, 0);
     box(0, 0, width, height, "#000");
+    if (!reduceMotion) flameTime += elapsed / 1000;
+    drawTitleFire(width, height);
     const scale = Math.min(width / 290, height / 135, 5.25);
     // Keep the waist below the viewport even when the camera pans upward.
     const fighterGround = height + 14 + 44 * scale;
