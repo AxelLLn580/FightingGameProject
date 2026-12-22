@@ -97,7 +97,7 @@ function fighter(x, color, facing) {
     grabbed: null, grabInput: false, techFlash: 0,
     revHeat: 0, revDelay: 0, overheated: false,
     stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
-    uppercutFall: false, forwardFall: false,
+    uppercutFall: false, forwardFall: false, thrownFromX: null,
     attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
     motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
@@ -116,6 +116,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (!player.stun) {
     player.blockstun = false;
     player.knockedDown = false;
+    player.thrownFromX = null;
   }
   player.crouching = grounded(player) && held.has(controls.down);
   player.cancelFlash = Math.max(0, player.cancelFlash - 1);
@@ -402,7 +403,10 @@ function updateThrows(players, advances) {
       return;
     }
     if (--defender.grabbed.frames > 0) return;
+    const releaseX = attacker.x + attacker.facing * 30;
     defender.grabbed = null;
+    attack.releaseAge = attack.age;
+    attack.releaseX = attacker.x;
     let direction = attacker.facing;
     if (attack.move.swapSides) {
       [attacker.x, defender.x] = [defender.x, attacker.x];
@@ -411,6 +415,7 @@ function updateThrows(players, advances) {
       defender.facing = -direction;
     }
     resolveHit({ from: attacker, to: defender, attack, age: attack.age, direction, blocked: false });
+    defender.thrownFromX = releaseX;
   });
   players.forEach((attacker, index) => {
     const defender = players[1 - index];
@@ -427,6 +432,7 @@ function updateThrows(players, advances) {
       defender.attack = null;
       defender.buffer = null;
       defender.grabbed = { attacker, attack, frames: THROW_TECH_FRAMES };
+      attack.grabTarget = defender;
     }
   });
 }
@@ -1038,6 +1044,9 @@ function boot() {
   }
   function drawFighter(player) {
     const { x, y, color, facing, attack, stun, blockstun, crouching, cancelFlash, idlePhase, walkPhase, walkBlend, walkDirection } = player;
+    const grab = player.grabbed;
+    const grasping = attack && attack.grabTarget?.grabbed?.attack === attack;
+    const throwing = attack?.releaseAge !== undefined ? clamp(1 - (attack.age - attack.releaseAge) / 9, 0, 1) : 0;
     const airborne = !grounded(player);
     const moving = attack || crouching || stun || airborne ? 0 : walkBlend;
     const breath = Math.sin(idlePhase);
@@ -1046,11 +1055,22 @@ function boot() {
     const release = attack && attack.age >= attack.move.startup
       ? Math.max(0, 1 - (attack.age - attack.move.startup) / ((attack.move.active ?? 0) + 7)) : 0;
     const hip = [crouching ? -4 : 0, (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
-    const lean = player.grabbed || (stun && !blockstun)
-      ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
+    const lean = grab || (stun && !blockstun)
+      ? -14 : grasping ? 13 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16 + throwing * 14;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
     const fall = clamp(player.downFrames / KNOCKDOWN_FALL_FRAMES, 0, 1);
+    const throwFlight = player.knockedDown && player.thrownFromX !== null;
+    const pull = grab ? (1 - grab.frames / THROW_TECH_FRAMES) : 0;
+    let drawX = x;
+    if (grab) {
+      const gripX = grab.attacker.x + grab.attacker.facing * 30;
+      drawX += (gripX - x) * pull;
+    } else if (throwFlight) {
+      drawX += (player.thrownFromX - x) * (1 - fall);
+    } else if (throwing) {
+      drawX += (attack.releaseX - x) * throwing;
+    }
     const away = player.downDirection * facing;
     const arch = player.knockedDown && player.uppercutFall ? Math.sin(Math.PI * fall) : 0;
     const chest = [(hip[0] + shoulder[0]) / 2 - away * 15 * arch, (hip[1] + shoulder[1]) / 2];
@@ -1083,12 +1103,12 @@ function boot() {
     }
 
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(drawX, y - 6 * (throwFlight ? 1 - fall : pull));
     ctx.scale(facing, 1);
     if (player.knockedDown) {
       const turn = fall * fall * (3 - 2 * fall);
       const down = turn * (airborne ? 1 : clamp(stun / 5, 0, 1));
-      const hop = airborne ? 0 : Math.sin(Math.PI * fall) * 47;
+      const hop = airborne ? 0 : Math.sin(Math.PI * fall) * (throwFlight ? 60 : 47);
       const fallDirection = player.forwardFall ? -away : away;
       ctx.translate(-fallDirection * 38 * down, -15 * down - hop);
       ctx.rotate(fallDirection * down * Math.PI / 2);
@@ -1176,9 +1196,14 @@ function boot() {
         blendPose(elbow, right ? -9 : -36, right ? -74 : -51);
         blendPose(hand, right ? 4 : -28, right ? -67 : -38);
       } else if (attack?.move.grab) {
-        elbow[0] += 22 * release;
-        hand[0] += 27 * release;
-        hand[1] -= 5 * release;
+        const reach = grasping ? 1 : Math.max(release, throwing);
+        elbow[0] += 20 * reach;
+        hand[0] += (right ? 30 : 19) * reach;
+        hand[1] -= (right ? 10 : 4) * reach + 12 * throwing;
+      } else if (grab) {
+        elbow[0] -= 8 * pull;
+        hand[0] += 6 * pull;
+        hand[1] -= 15 * pull;
       } else if (attack?.move.speed) {
         elbow[0] += 14 * release - 8 * anticipation;
         hand[0] += 23 * release - 19 * anticipation;
