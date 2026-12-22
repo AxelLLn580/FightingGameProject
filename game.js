@@ -67,7 +67,7 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
+    stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0, uppercutFall: false,
     attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
     motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
@@ -254,7 +254,9 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.impact = { frames: 12, x: to.x - direction * 15,
     y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction, rank: move.rank, blocked };
   const pushDirection = Math.sign(to.x - from.x) || direction;
-  to.x = clamp(to.x + pushDirection * (blocked ? 20 : 6),
+  const uppercutFall = Boolean(move.knockdown && move.rise);
+  const pushback = blocked ? 20 : uppercutFall ? 26 : 6;
+  to.x = clamp(to.x + pushDirection * pushback,
     Math.max(STAGE_EDGE, from.x - MAX_FIGHTER_DISTANCE),
     Math.min(STAGE_WIDTH - STAGE_EDGE, from.x + MAX_FIGHTER_DISTANCE));
   from.x = clamp(from.x - pushDirection * (blocked ? 8 : 12),
@@ -279,6 +281,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.knockedDown = Boolean(move.knockdown);
   to.downFrames = 0;
   to.downDirection = pushDirection;
+  to.uppercutFall = uppercutFall;
   to.stun = hitStun(move, age);
   if (move.launch) {
     to.vy = -move.launch;
@@ -679,6 +682,13 @@ function boot() {
     const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
+    const fall = clamp(player.downFrames / KNOCKDOWN_FALL_FRAMES, 0, 1);
+    const away = player.downDirection * facing;
+    const arch = player.knockedDown && player.uppercutFall ? Math.sin(Math.PI * fall) : 0;
+    const chest = [(hip[0] + shoulder[0]) / 2 - away * 15 * arch, (hip[1] + shoulder[1]) / 2];
+    shoulder[0] += away * 7 * arch;
+    head[0] += away * 18 * arch;
+    head[1] += 3 * arch;
     const sliding = !airborne && attack?.move.slideDistance;
     const slideProgress = sliding
       ? clamp(Math.min(attack.age / attack.move.startup,
@@ -705,10 +715,8 @@ function boot() {
     ctx.translate(x, y);
     ctx.scale(facing, 1);
     if (player.knockedDown) {
-      const fall = clamp(player.downFrames / KNOCKDOWN_FALL_FRAMES, 0, 1);
       const turn = fall * fall * (3 - 2 * fall);
       const down = turn * (airborne ? 1 : clamp(stun / 5, 0, 1));
-      const away = player.downDirection * facing;
       const hop = airborne ? 0 : Math.sin(Math.PI * fall) * 47;
       ctx.translate(-away * 38 * down, -15 * down - hop);
       ctx.rotate(away * down * Math.PI / 2);
@@ -753,6 +761,9 @@ function boot() {
       const foot = [(rear ? -17 : 15) * (1 - moving) + swing * 24,
         -4 - (rear ? 4 * (1 - moving) : 0) - lift - (airborne ? (rear ? 13 : 6) : 0)];
       const knee = [foot[0] * 0.55 + (crouching ? 14 : 5) + lift * 0.3, (hip[1] + foot[1]) / 2 - lift * 0.18];
+      knee[0] -= away * (side === 1 ? 7 : 3) * arch;
+      foot[0] -= away * (side === 1 ? 10 : 18) * arch;
+      foot[1] -= (side === 1 ? 7 : 13) * arch;
       if (sliding) {
         const extended = side === kickSide;
         blendPose(knee, extended ? 19 : 4, extended ? -9 : -22);
@@ -783,6 +794,9 @@ function boot() {
       let elbow = [armRoot[0] + (right ? -5 : 7) - swing * 11, shoulder[1] + 16];
       let hand = [shoulder[0] + (right ? 7 : 26) - swing * 21,
         shoulder[1] + (right ? -2 : 6) + moving * 18 + breath * 1.5];
+      elbow[0] -= away * 11 * arch;
+      hand[0] -= away * 17 * arch;
+      hand[1] += 9 * arch;
       if (sliding) {
         blendPose(elbow, right ? -42 : -17, right ? -11 : -18);
         blendPose(hand, right ? -48 : -6, right ? -5 : -25);
@@ -801,7 +815,7 @@ function boot() {
       if (right) rightArm = arm;
       else inkPath(arm, shadow, 7);
     }
-    inkPath([hip, shoulder, head], color, 9);
+    inkPath(arch > 0.001 ? [hip, chest, shoulder, head] : [hip, shoulder, head], color, 9);
     inkPath(foregroundLeg.points, foregroundLeg.color, 7);
     inkPath(rightArm, color, 7);
     ctx.fillStyle = color;
