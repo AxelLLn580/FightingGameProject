@@ -591,6 +591,7 @@ function boot() {
   const leaderboardButton = document.querySelector("#open-leaderboard");
   let account = null;
   let accountsAvailable = false;
+  let matchmakingAvailable = false;
   let online = null;
   let onlineVersion = 0;
   let onlineLeave = Promise.resolve();
@@ -729,9 +730,12 @@ function boot() {
   async function checkAccounts() {
     accountStatus.textContent = "Checking account availability…";
     try {
-      accountsAvailable = (await api("/api/capabilities")).accounts === true;
+      const capabilities = await api("/api/capabilities");
+      accountsAvailable = capabilities.accounts === true;
+      matchmakingAvailable = capabilities.online === true;
     } catch {
       accountsAvailable = false;
+      matchmakingAvailable = false;
     }
     accountForm.hidden = !accountsAvailable;
     accountStatus.textContent = accountsAvailable ? ""
@@ -972,8 +976,8 @@ function boot() {
       .then(() => api("/api/online", { leave: true })).catch(() => {});
   }
   document.querySelector("#open-online").addEventListener("click", () => {
-    if (!accountsAvailable) {
-      onlineStatus.textContent = "Online Play requires a connected account server. Training Room and Local Versus are available here.";
+    if (!matchmakingAvailable) {
+      onlineStatus.textContent = "Online Play requires a connected game server. Training Room and Local Versus are available here.";
       onlineDialog.showModal();
       return;
     }

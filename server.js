@@ -7,6 +7,7 @@ const path = require("node:path");
 const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { fighter, step, bindings, BINDABLE_KEY, findMove } = require("./public/game.js");
+const { hostedAccounts } = require("./hosted-accounts.js");
 
 const hashPassword = promisify(scrypt);
 const SESSION_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -16,6 +17,7 @@ const actions = Object.keys(bindings[0]);
 
 function createApp(localHandler) {
   const app = express();
+  const database = !localHandler && !process.env.GAME_SERVER_URL && process.env.DATABASE_URL;
   app.disable("x-powered-by");
   app.get(["/", "/index.html"], (_request, response) => {
     response.type("html").send(fs.readFileSync(path.join(__dirname, "public", "index.html")));
@@ -28,7 +30,8 @@ function createApp(localHandler) {
   });
   app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
   app.get("/api/capabilities", (_request, response) => {
-    response.set("Cache-Control", "no-store").json({ accounts: Boolean(localHandler || process.env.GAME_SERVER_URL) });
+    const online = Boolean(localHandler || process.env.GAME_SERVER_URL);
+    response.set("Cache-Control", "no-store").json({ accounts: online || Boolean(database), online });
   });
   app.post("/api/move-lookup", express.json({ limit: "512b" }), (request, response) => {
     if (!request.is("application/json")) {
@@ -45,6 +48,7 @@ function createApp(localHandler) {
     if (!move) return response.status(404).json({ error: "No matching move. Try Light Punch or EX Dragon Punch." });
     return response.json(move);
   });
+  if (database) app.use("/api", hostedAccounts(database));
   app.use("/api", async (request, response, next) => {
     if (localHandler) return next();
     const upstream = process.env.GAME_SERVER_URL;
