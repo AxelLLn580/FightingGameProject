@@ -48,8 +48,6 @@
     #move-list button:hover { border-color: #9aefda; }
     #move-demo { width: min(640px, calc(100% - 32px)); }
     #move-demo canvas { margin: 12px 0; }
-    #versus-setup label { display: flex; align-items: center; gap: 8px; }
-    #versus-setup select { background: #24334e; color: inherit; padding: 5px; font: inherit; }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -67,14 +65,13 @@
     <nav id="versus-setup" aria-label="Local Versus choices" hidden>
       <button id="start-pvp" type="button">Player vs Player</button>
       <button id="start-cpu" type="button">Player vs CPU</button>
-      <label>CPU Difficulty
-        <select id="cpu-difficulty">
-          <option value="easy">Easy</option>
-          <option value="medium" selected>Medium</option>
-          <option value="hard">Hard</option>
-        </select>
-      </label>
       <button id="versus-back" type="button">Back</button>
+    </nav>
+    <nav id="cpu-difficulty" aria-label="CPU difficulty" hidden>
+      <button data-difficulty="easy" type="button">Easy</button>
+      <button data-difficulty="medium" type="button">Medium</button>
+      <button data-difficulty="hard" type="button">Hard</button>
+      <button id="difficulty-back" type="button">Back</button>
     </nav>
     <dialog id="title-options" aria-labelledby="options-title">
       <form method="dialog">

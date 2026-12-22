@@ -512,7 +512,9 @@ function boot() {
   const mainMenu = document.querySelector("#main-menu");
   const versusButton = document.querySelector("#open-versus");
   const versusSetup = document.querySelector("#versus-setup");
-  const difficultySelect = document.querySelector("#cpu-difficulty");
+  const difficultyMenu = document.querySelector("#cpu-difficulty");
+  const cpuButton = document.querySelector("#start-cpu");
+  const difficultyButtons = difficultyMenu.querySelectorAll("[data-difficulty]");
   const resetButton = document.querySelector("#reset");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
@@ -719,6 +721,7 @@ function boot() {
     titleScreen.hidden = true;
     mainMenu.hidden = false;
     versusSetup.hidden = true;
+    difficultyMenu.hidden = true;
     gameScreen.hidden = false;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
     practiceHint.hidden = !training;
@@ -734,6 +737,7 @@ function boot() {
     titleScreen.hidden = false;
     mainMenu.hidden = true;
     versusSetup.hidden = false;
+    difficultyMenu.hidden = true;
     document.querySelector("#start-pvp").focus();
   };
   versusButton.addEventListener("click", openVersusSetup);
@@ -745,8 +749,18 @@ function boot() {
   document.querySelector("#start-pvp").addEventListener("click", () => {
     startGame(false);
   });
-  document.querySelector("#start-cpu").addEventListener("click", () => {
-    startGame(false, CPU_DIFFICULTIES[difficultySelect.value]);
+  cpuButton.addEventListener("click", () => {
+    versusSetup.hidden = true;
+    difficultyMenu.hidden = false;
+    difficultyButtons[0].focus();
+  });
+  document.querySelector("#difficulty-back").addEventListener("click", () => {
+    difficultyMenu.hidden = true;
+    versusSetup.hidden = false;
+    cpuButton.focus();
+  });
+  difficultyButtons.forEach((button) => {
+    button.addEventListener("click", () => startGame(false, CPU_DIFFICULTIES[button.dataset.difficulty]));
   });
   document.querySelector("#open-options").addEventListener("click", () => titleOptions.showModal());
   titleScreen.addEventListener("pointermove", (event) => {
