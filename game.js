@@ -509,6 +509,8 @@ function boot() {
   const demoDescription = document.querySelector("#demo-description");
   let demo = null;
   const mode = document.querySelector("#mode");
+  const mainMenu = document.querySelector("#main-menu");
+  const versusButton = document.querySelector("#open-versus");
   const versusSetup = document.querySelector("#versus-setup");
   const difficultySelect = document.querySelector("#cpu-difficulty");
   const resetButton = document.querySelector("#reset");
@@ -715,6 +717,8 @@ function boot() {
     cpuDifficulty = difficulty;
     wins = [0, 0];
     titleScreen.hidden = true;
+    mainMenu.hidden = false;
+    versusSetup.hidden = true;
     gameScreen.hidden = false;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
     practiceHint.hidden = !training;
@@ -726,15 +730,22 @@ function boot() {
     held.clear();
     pressed.clear();
     players.forEach((player) => player.delayedPresses.clear());
-    versusSetup.showModal();
+    gameScreen.hidden = true;
+    titleScreen.hidden = false;
+    mainMenu.hidden = true;
+    versusSetup.hidden = false;
+    document.querySelector("#start-pvp").focus();
   };
-  document.querySelector("#open-versus").addEventListener("click", openVersusSetup);
+  versusButton.addEventListener("click", openVersusSetup);
+  document.querySelector("#versus-back").addEventListener("click", () => {
+    versusSetup.hidden = true;
+    mainMenu.hidden = false;
+    versusButton.focus();
+  });
   document.querySelector("#start-pvp").addEventListener("click", () => {
-    versusSetup.close();
     startGame(false);
   });
   document.querySelector("#start-cpu").addEventListener("click", () => {
-    versusSetup.close();
     startGame(false, CPU_DIFFICULTIES[difficultySelect.value]);
   });
   document.querySelector("#open-options").addEventListener("click", () => titleOptions.showModal());
@@ -794,7 +805,7 @@ function boot() {
       }
       return;
     }
-    if (gameScreen.hidden || versusSetup.open) return;
+    if (gameScreen.hidden) return;
     if (event.code === "Escape" && training) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1357,11 +1368,11 @@ function boot() {
       }
     } else if (countdown > 0) {
       countdown = Math.max(0, countdown - elapsed);
-    } else if (!practiceMenu.open && !versusSetup.open) {
+    } else if (!practiceMenu.open) {
       accumulator += Math.min(100, elapsed);
     }
     previous = time;
-    while (!roundResult && !practiceMenu.open && !versusSetup.open && accumulator >= interval) {
+    while (!roundResult && !practiceMenu.open && accumulator >= interval) {
       if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked, cpu);
       pressed.clear();
       accumulator -= interval;
