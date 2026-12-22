@@ -4,66 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fighting-Verse</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #111827; color: #f2f4fa; font: 16px/1.5 system-ui, sans-serif; }
-    main { max-width: 1060px; margin: auto; padding: 24px; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
-    h1 { margin: 0; letter-spacing: .04em; font-size: clamp(26px, 5vw, 46px); font-style: italic; font-weight: 900; }
-    canvas { width: 100%; height: auto; display: block; border: 1px solid #637392; background: #252f47; }
-    button { background: #24334e; color: inherit; border: 1px solid #637392; padding: 8px 12px; cursor: pointer; font: inherit; font-weight: 600; }
-    button:focus-visible { outline: 2px solid #8ef2d6; outline-offset: 3px; }
-    section { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; margin-top: 12px; }
-    p { margin: 4px 0; }
-    kbd { color: #9aefda; }
-    dialog, #frame-data { background: #172237; color: inherit; border: 1px solid #637392; padding: 12px 16px; }
-    dialog { width: min(360px, calc(100% - 32px)); }
-    dialog::backdrop { background: #080d17b3; }
-    dialog h2 { margin: 0 0 12px; font-size: 20px; }
-    dialog label { display: block; margin-bottom: 10px; }
-    #frame-data { width: fit-content; max-width: 100%; margin-top: 12px; }
-    #frame-data dl { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
-    #frame-data dt { color: #b9c9e3; font-size: 12px; }
-    #frame-data dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
-    #title-screen { position: relative; isolation: isolate; min-height: 100svh; max-width: none; overflow: hidden; background: #000; text-align: center; padding: clamp(32px, 8vh, 96px) 16px; }
-    #title-scene { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: -1; pointer-events: none; }
-    #title-screen h1 { color: #fff; font: 400 clamp(34px, 8.1vw, 118px)/1.05 Georgia, serif; letter-spacing: .035em; }
-    #title-screen nav { display: grid; justify-items: center; gap: 9px; margin-top: clamp(32px, 13vh, 132px); }
-    #title-screen nav[hidden] { display: none; }
-    #title-screen button { background: transparent; border: 1px solid transparent; color: #fff; padding: 5px 16px; font: 700 clamp(19px, 2.7vw, 30px)/1.25 Georgia, serif; }
-    #title-screen button:hover:not(:disabled) { border-color: #fff; }
-    #title-screen button:disabled { color: #aaa; cursor: default; }
-    #title-screen small { display: block; font: 12px/1.4 system-ui, sans-serif; }
-    #title-options { width: min(520px, calc(100% - 32px)); text-align: left; }
-    #title-options table { width: 100%; border-collapse: collapse; }
-    #title-options th { text-align: left; }
-    #title-options td { width: 30%; padding: 2px; }
-    #title-options button { width: 100%; background: #24334e; border: 1px solid #637392; padding: 4px 8px; font: inherit; }
-    #title-options footer { display: flex; gap: 8px; }
-    #binding-status { min-height: 1.5em; margin: 8px 0; }
-    #move-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 16px; }
-    #move-list section { display: block; margin: 0; padding: 12px; border: 1px solid #637392; background: #172237; }
-    #move-list h2 { margin: 0 0 8px; font-size: 18px; }
-    #move-list button { display: block; width: 100%; margin-top: 6px; text-align: left; }
-    #move-list button:hover { border-color: #9aefda; }
-    #move-demo { width: min(640px, calc(100% - 32px)); }
-    #move-demo canvas { margin: 12px 0; }
-    #account-dialog input { width: 100%; margin-top: 4px; padding: 6px; font: inherit; }
-    #account-dialog p, #online-dialog p { margin: 8px 0; }
-    #leaderboard-screen table { width: 100%; border-collapse: collapse; }
-    #leaderboard-screen th, #leaderboard-screen td { padding: 8px; text-align: left; border-bottom: 1px solid #637392; }
-    #game-screen[data-online] #control-guide div:nth-child(2) { display: none; }
-    #move-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; }
-    #move-lookup label { flex: 1 1 200px; }
-    #lookup-name { display: block; width: 100%; padding: 8px; font: inherit; }
-    #lookup-result { flex: 1 0 100%; min-height: 1.5em; }
-    #touch-controls { display: none; }
-    @media (max-width: 600px) { main { padding: 14px; } }
-    @media (pointer: coarse) {
-      #touch-controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
-      #touch-controls button { padding: 8px 2px; min-height: 44px; font-size: 13px; touch-action: none; user-select: none; }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css">
   <script defer src="game.js"></script>
 </head>
 <body>

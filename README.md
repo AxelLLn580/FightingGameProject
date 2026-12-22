@@ -4,7 +4,7 @@ Fighting-Verse is an original 2D fighting game prototype with combo chains, dire
 
 [Play the public Vercel build](https://fighting-game-project.vercel.app/).
 
-Open `index.html` in a desktop browser and choose **Skip** for offline play. **Training Room** has a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
+Open `public/index.html` in a desktop browser and choose **Skip** for offline play. **Training Room** has a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
 
 ## Accounts and online play
 
@@ -12,7 +12,7 @@ Run `npm install` and `npm start`, then open `http://localhost:8080`. Create an 
 
 The Leaderboard lists accounts on that server and records completed online matches, forfeits, and disconnect wins. The server stores accounts, layouts, and results in `data/accounts.json`. For access over the internet, host the server behind HTTPS and set `SECURE_COOKIES=1`.
 
-Vercel uses the Express export in `app.js`. The home page, `/healthz`, and Tutorial move lookup work directly on Vercel. Set `GAME_SERVER_URL` to the HTTPS URL of the persistent game server to enable accounts, online matchmaking, and leaderboard data on that deployment.
+Vercel uses the Express export in `server.js`. The HTML, CSS, and browser JavaScript are under `public/`. The home page, `/healthz`, and Tutorial move lookup work directly on Vercel. Set `GAME_SERVER_URL` to the HTTPS URL of the persistent game server to enable accounts, online matchmaking, and leaderboard data on that deployment.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
