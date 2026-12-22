@@ -378,6 +378,16 @@ function boot() {
   const pointer = { x: 0, y: 0 };
   const menuCamera = { x: 0, y: 0 };
   let flameTime = 0;
+  const tutorialScreen = document.querySelector("#tutorial-screen");
+  const tutorialButton = document.querySelector("#open-tutorial");
+  const moveList = document.querySelector("#move-list");
+  const demoDialog = document.querySelector("#move-demo");
+  const demoCanvas = document.querySelector("#demo-arena");
+  const demoContext = demoCanvas.getContext("2d");
+  const demoTitle = document.querySelector("#demo-title");
+  const demoInput = document.querySelector("#demo-input");
+  const demoDescription = document.querySelector("#demo-description");
+  let demo = null;
   const mode = document.querySelector("#mode");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
@@ -469,6 +479,79 @@ function boot() {
     });
   }
   refreshBindings();
+  const tutorialMoves = {
+    Normals: [
+      { title: "Light Punch", buttons: ["lightPunch"], input: "Light Punch" },
+      { title: "Heavy Punch", buttons: ["heavyPunch"], input: "Heavy Punch" },
+      { title: "Light Kick", buttons: ["lightKick"], input: "Light Kick" },
+      { title: "Heavy Kick", buttons: ["heavyKick"], input: "Heavy Kick" },
+      { title: "Crouching Light Kick", buttons: ["lightKick"], input: "Hold Down + Light Kick", crouch: true },
+      { title: "Crouching Heavy Kick", buttons: ["heavyKick"], input: "Hold Down + Heavy Kick", crouch: true },
+    ],
+    Projectiles: [
+      { title: "Light Projectile", buttons: ["lightPunch"], input: "Down → Forward + Light Punch",
+        description: "Quick startup and a slow-moving shot.", motion: ["down", "right"], distance: 160 },
+      { title: "Heavy Projectile", buttons: ["heavyPunch"], input: "Down → Forward + Heavy Punch",
+        description: "A longer wind-up releases a faster, harder-hitting shot.", motion: ["down", "right"], distance: 160 },
+      { title: "EX Projectile", buttons: ["lightPunch", "heavyPunch"], input: "Down → Forward + both punches",
+        description: "A fast release fires the strongest and fastest projectile.", motion: ["down", "right"], distance: 160 },
+    ],
+    "Dragon Punches": [
+      { title: "Light Dragon Punch", buttons: ["lightPunch"], input: "Forward → Down + Light Punch",
+        description: "A quick rising uppercut that knocks the opponent down.", motion: ["right", "down"] },
+      { title: "Heavy Dragon Punch", buttons: ["heavyPunch"], input: "Forward → Down + Heavy Punch",
+        description: "A slower uppercut that rises higher and hits harder.", motion: ["right", "down"] },
+      { title: "EX Dragon Punch", buttons: ["lightPunch", "heavyPunch"], input: "Forward → Down + both punches",
+        description: "Launches the opponent for a juggle while the attacker stays grounded.", motion: ["right", "down"] },
+    ],
+    "Dive Kicks": [
+      { title: "Light Ground Dive Kick", buttons: ["lightKick"], input: "Down → Back + Light Kick",
+        description: "Slides 50 units and hits low, knocking the opponent down.", motion: ["down", "left"], distance: 100 },
+      { title: "Heavy Ground Dive Kick", buttons: ["heavyKick"], input: "Down → Back + Heavy Kick",
+        description: "Slides 125 units and hits mid, knocking the opponent down.", motion: ["down", "left"], distance: 150 },
+      { title: "Light Air Dive Kick", buttons: ["lightKick"], input: "In air: Down → Back + Light Kick",
+        description: "Dives slowly at a steep angle and knocks the opponent down.", motion: ["down", "left"], air: true, distance: 105 },
+      { title: "Heavy Air Dive Kick", buttons: ["heavyKick"], input: "In air: Down → Back + Heavy Kick",
+        description: "Dives faster at a shallower angle and knocks the opponent down.", motion: ["down", "left"], air: true, distance: 150 },
+    ],
+    "Meter Cancel": [
+      { title: "Meter Cancel", buttons: ["lightPunch"], input: "On hit: Down + SPC",
+        description: "Spend 50 meter to end your current move early.", cancel: true },
+    ],
+  };
+  for (const [category, entries] of Object.entries(tutorialMoves)) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h2");
+    heading.textContent = category;
+    section.append(heading);
+    for (const entry of entries) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = entry.title;
+      button.setAttribute("aria-haspopup", "dialog");
+      button.addEventListener("click", () => {
+        demo = { entry, ticks: 0, elapsed: 0, fighters: [] };
+        demoTitle.textContent = entry.title;
+        demoInput.textContent = entry.input;
+        demoDescription.textContent = entry.description ?? "";
+        demoDescription.hidden = !entry.description;
+        demoDialog.showModal();
+      });
+      section.append(button);
+    }
+    moveList.append(section);
+  }
+  tutorialButton.addEventListener("click", () => {
+    titleScreen.hidden = true;
+    tutorialScreen.hidden = false;
+    document.querySelector("#tutorial-home").focus();
+  });
+  document.querySelector("#tutorial-home").addEventListener("click", () => {
+    tutorialScreen.hidden = true;
+    titleScreen.hidden = false;
+    tutorialButton.focus();
+  });
+  demoDialog.addEventListener("close", () => { demo = null; });
   document.querySelector("#reset-bindings").addEventListener("click", () => {
     pendingBinding = null;
     applyBindings(defaultBindings);
@@ -1033,12 +1116,60 @@ function boot() {
     ctx = arenaContext;
   }
 
+  function drawMoveDemo(elapsed) {
+    const { entry } = demo;
+    const controls = bindings[0];
+    const interval = 1000 / 60;
+    demo.elapsed += elapsed;
+    if (!demo.fighters.length || demo.ticks >= 155) {
+      demo.ticks = 0;
+      demo.fighters = [fighter(810, "#72b9ff", 1), fighter(810 + (entry.distance ?? 54), "#ffab67", -1)];
+    }
+    while (demo.elapsed >= interval) {
+      const held = new Set();
+      const pressed = new Set();
+      if (entry.air && demo.ticks === 14) pressed.add(controls.jump);
+      if (entry.motion && demo.ticks === 23) pressed.add(controls[entry.motion[0]]);
+      if (demo.ticks === 24) {
+        if (entry.crouch) held.add(controls.down);
+        if (entry.motion) pressed.add(controls[entry.motion[1]]);
+        for (const action of entry.buttons) pressed.add(controls[action]);
+      }
+      if (entry.cancel && demo.ticks === 31) {
+        held.add(controls.down);
+        pressed.add(controls.spc);
+      }
+      step(demo.fighters, held, pressed, true);
+      demo.ticks++;
+      demo.elapsed -= interval;
+    }
+
+    ctx = demoContext;
+    const floor = 245;
+    const scale = 1.05;
+    box(0, 0, demoCanvas.width, demoCanvas.height, "#141e30");
+    box(0, floor, demoCanvas.width, demoCanvas.height - floor, "#27364c");
+    box(0, floor, demoCanvas.width, 2, "#637392");
+    ctx.save();
+    ctx.translate(demoCanvas.width / 2, floor);
+    ctx.scale(scale, scale);
+    ctx.translate(-cameraCenter(demo.fighters), -FLOOR);
+    demo.fighters.forEach(drawFighter);
+    for (const player of demo.fighters) {
+      for (const shot of player.projectiles) drawProjectile(shot, player.color);
+      if (player.impact) drawImpact(player.impact);
+    }
+    ctx.restore();
+    ctx = arenaContext;
+  }
+
   function frame(time) {
     const interval = 1000 / 60;
     const elapsed = time - (previous ?? time);
     if (gameScreen.hidden) {
       previous = time;
-      drawTitle(Math.min(100, elapsed));
+      if (!titleScreen.hidden) drawTitle(Math.min(100, elapsed));
+      if (demoDialog.open && demo) drawMoveDemo(Math.min(100, elapsed));
       requestAnimationFrame(frame);
       return;
     }
