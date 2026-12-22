@@ -2,6 +2,8 @@
 
 Fighting-Verse is an original 2D fighting game prototype with combo chains, directional blocking, and meter cancels.
 
+[Play the public Vercel build](https://fighting-game-project.vercel.app/).
+
 Open `index.html` in a desktop browser and choose **Skip** for offline play. **Training Room** has a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
 
 ## Accounts and online play
