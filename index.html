@@ -53,6 +53,16 @@
     #leaderboard-screen table { width: 100%; border-collapse: collapse; }
     #leaderboard-screen th, #leaderboard-screen td { padding: 8px; text-align: left; border-bottom: 1px solid #637392; }
     #game-screen[data-online] #control-guide div:nth-child(2) { display: none; }
+    #move-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; }
+    #move-lookup label { flex: 1 1 200px; }
+    #lookup-name { display: block; width: 100%; padding: 8px; font: inherit; }
+    #lookup-result { flex: 1 0 100%; min-height: 1.5em; }
+    #touch-controls { display: none; }
+    @media (max-width: 600px) { main { padding: 14px; } }
+    @media (pointer: coarse) {
+      #touch-controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+      #touch-controls button { padding: 8px 2px; min-height: 44px; font-size: 13px; touch-action: none; user-select: none; }
+    }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -117,6 +127,11 @@
   </main>
   <main id="tutorial-screen" hidden>
     <header><h1>Move List</h1><button id="tutorial-home" type="button">Main menu</button></header>
+    <form id="move-lookup" novalidate>
+      <label>Move name <input id="lookup-name" placeholder="Light Punch"></label>
+      <button type="submit">Look up move</button>
+      <output id="lookup-result" role="status"></output>
+    </form>
     <div id="move-list"></div>
     <dialog id="move-demo" aria-labelledby="demo-title">
       <h2 id="demo-title"></h2>
@@ -132,6 +147,18 @@
       <div><button id="home" type="button">Main menu</button> <button id="mode" type="button">Switch to local versus</button> <button id="reset" type="button">Reset round</button></div>
     </header>
     <canvas id="arena" width="960" height="500" tabindex="-1" aria-label="Switchyard fight arena"></canvas>
+    <div id="touch-controls" aria-label="Player 1 touch controls">
+      <button data-touch="left" type="button" aria-label="Move left">←</button>
+      <button data-touch="right" type="button" aria-label="Move right">→</button>
+      <button data-touch="jump" type="button" aria-label="Jump">↑</button>
+      <button data-touch="down" type="button" aria-label="Crouch">↓</button>
+      <button data-touch="spc" type="button">SPC</button>
+      <button data-touch="lightPunch" type="button">Light Punch</button>
+      <button data-touch="heavyPunch" type="button">Heavy Punch</button>
+      <button data-touch="lightKick" type="button">Light Kick</button>
+      <button data-touch="heavyKick" type="button">Heavy Kick</button>
+      <button id="touch-practice" type="button">Practice</button>
+    </div>
     <aside id="frame-data" aria-label="Last move frame data" hidden>
       <dl>
         <div><dt>Last move</dt><dd>—</dd></div>

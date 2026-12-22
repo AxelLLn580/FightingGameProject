@@ -79,6 +79,19 @@ const BINDABLE_KEY = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Left|Right|Up|Down
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
 
+function findMove(query) {
+  const moveSets = { ...moves, ...Object.fromEntries([
+    ...Object.values(projectiles), ...Object.values(dragonPunches), ...Object.values(diveKicks.ground),
+    ...Object.values(diveKicks.air), forwardThrow, backThrow,
+  ].map((move) => [move.name, move])) };
+  const normalName = query.toLowerCase().replace(/[\s-]+/g, "");
+  const key = Object.keys(moveSets).find((name) => name.toLowerCase() === normalName);
+  if (!key) return null;
+  const { startup, damage, height } = moveSets[key];
+  const name = key.replace(/([A-Z])/g, " $1").replace(/^ex\b/i, "EX").replace(/^./, (letter) => letter.toUpperCase());
+  return { name, startup, damage, height };
+}
+
 function inputCode(event) {
   if (event.location !== 3 || event.code.startsWith("Numpad")) return event.code;
   const navigationDigits = { ArrowLeft: "4", Clear: "5", ArrowRight: "6", Home: "7", ArrowUp: "8" };
@@ -702,7 +715,7 @@ function boot() {
   }
 
   async function api(route, body) {
-    if (window.location.protocol === "file:") throw new Error("Start the game server to use accounts and online play.");
+    if (window.location.protocol === "file:") throw new Error("Open the game through its server to use this feature.");
     const options = body === undefined ? {} : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     };
@@ -711,6 +724,22 @@ function boot() {
     if (!response.ok) throw new Error(data.error);
     return data;
   }
+  const lookupForm = document.querySelector("#move-lookup");
+  lookupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const result = document.querySelector("#lookup-result");
+    const button = lookupForm.querySelector("button");
+    button.disabled = true;
+    result.textContent = "Looking up move…";
+    try {
+      const move = await api("/api/move-lookup", { move: document.querySelector("#lookup-name").value });
+      result.textContent = `${move.name} · ${move.startup} startup frames · ${move.damage} damage · ${move.height}`;
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   accountForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1726,4 +1755,4 @@ function boot() {
 }
 
 if (typeof document !== "undefined") boot();
-if (typeof module !== "undefined") module.exports = { fighter, step, bindings, BINDABLE_KEY };
+if (typeof module !== "undefined") module.exports = { fighter, step, bindings, BINDABLE_KEY, findMove };

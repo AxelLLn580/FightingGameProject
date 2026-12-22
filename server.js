@@ -6,13 +6,13 @@ const path = require("node:path");
 const { randomBytes, scrypt, timingSafeEqual } = require("node:crypto");
 const { promisify } = require("node:util");
 const { fighter, step, bindings, BINDABLE_KEY } = require("./game.js");
+const { createApp } = require("./app.js");
 
 const hashPassword = promisify(scrypt);
 const SESSION_AGE = 7 * 24 * 60 * 60 * 1000;
 const INPUT_TIMEOUT = 15000;
 const ROUND_TIME = 99 * 60;
 const actions = Object.keys(bindings[0]);
-const files = new Map([["/", "index.html"], ["/index.html", "index.html"], ["/game.js", "game.js"]]);
 
 function createServer(dataDir = path.join(__dirname, "data")) {
   const file = path.join(dataDir, "accounts.json");
@@ -148,16 +148,10 @@ function createServer(dataDir = path.join(__dirname, "data")) {
     return snapshot(match, index);
   }
 
-  const server = http.createServer(async (request, response) => {
+  const server = http.createServer(createApp(async (request, response) => {
     try {
       const route = new URL(request.url, "http://localhost").pathname;
       const method = request.method;
-      if (method === "GET" && files.has(route)) {
-        const asset = files.get(route);
-        response.writeHead(200, { "Content-Type": asset.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
-        response.end(fs.readFileSync(path.join(__dirname, asset)));
-        return;
-      }
       if (method === "GET" && route === "/api/leaderboard") {
         const rows = [...accounts.values()].map(publicAccount)
           .sort((a, b) => b.wins - a.wins || a.losses - b.losses || a.name.localeCompare(b.name));
@@ -226,7 +220,7 @@ function createServer(dataDir = path.join(__dirname, "data")) {
     } catch (error) {
       return json(response, 400, { error: "Could not complete the request." });
     }
-  });
+  }));
   const timer = setInterval(tickMatches, 1000 / 60);
   timer.unref();
   const cleanup = setInterval(() => {

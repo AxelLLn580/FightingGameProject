@@ -6,9 +6,11 @@ Open `index.html` in a desktop browser and choose **Skip** for offline play. **T
 
 ## Accounts and online play
 
-Run `node server.js` and open `http://localhost:8080` in a desktop browser. Create an account or log in to save your keyboard layouts and join online matchmaking. Both online players use their own Player 1 bindings. Two accounts must connect to the same running server to find a match.
+Run `npm install` and `npm start`, then open `http://localhost:8080`. Create an account or log in to save your keyboard layouts and join online matchmaking. Both online players use their own Player 1 bindings. Two accounts must connect to the same running server to find a match.
 
 The Leaderboard lists accounts on that server and records completed online matches, forfeits, and disconnect wins. The server stores accounts, layouts, and results in `data/accounts.json`. For access over the internet, host the server behind HTTPS and set `SECURE_COOKIES=1`.
+
+Vercel uses the Express export in `app.js`. The home page, `/healthz`, and Tutorial move lookup work directly on Vercel. Set `GAME_SERVER_URL` to the HTTPS URL of the persistent game server to enable accounts, online matchmaking, and leaderboard data on that deployment.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
