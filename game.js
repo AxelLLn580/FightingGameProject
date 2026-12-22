@@ -67,7 +67,8 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
-    stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0, uppercutFall: false,
+    stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
+    uppercutFall: false, forwardFall: false,
     attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
     idlePhase: 0, walkPhase: 0, walkBlend: 0, walkDirection: 1, impact: null,
     motionFrames: 0, motionDirection: null, motionSpecial: null, motionFacing: facing, projectiles: [] };
@@ -282,6 +283,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.downFrames = 0;
   to.downDirection = pushDirection;
   to.uppercutFall = uppercutFall;
+  to.forwardFall = Boolean(move.slideDistance);
   to.stun = hitStun(move, age);
   if (move.launch) {
     to.vy = -move.launch;
@@ -718,8 +720,9 @@ function boot() {
       const turn = fall * fall * (3 - 2 * fall);
       const down = turn * (airborne ? 1 : clamp(stun / 5, 0, 1));
       const hop = airborne ? 0 : Math.sin(Math.PI * fall) * 47;
-      ctx.translate(-away * 38 * down, -15 * down - hop);
-      ctx.rotate(away * down * Math.PI / 2);
+      const fallDirection = player.forwardFall ? -away : away;
+      ctx.translate(-fallDirection * 38 * down, -15 * down - hop);
+      ctx.rotate(fallDirection * down * Math.PI / 2);
     }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
