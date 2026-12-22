@@ -27,7 +27,7 @@ Press **down → back + both kicks** for the EX dive kick. The grounded EX rushe
 
 EX specials add REV heat when they start. EX Projectile adds 15%, EX Dragon Punch adds 20%, EX Ground Dive Kick adds 18%, and EX Air Dive Kick adds 20%. Cooling starts after two seconds without an EX. At 100%, movement slows by 25% and EX and SPC lock until the gauge empties. An overheated gauge takes about 9.3 seconds to drain once cooling starts. Correct blocks while overheated take 10% of the attack's base damage, rounded down to at least 1 damage. Chip damage can end the round.
 
-Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
+Hold away from the opponent to block highs and mids. Hold down and away to block lows and mids. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
 Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. Press **SPC** within eight frames of a hit to spend one Cancel Bar and end the move early. Your opponent runs at 45% speed until you land another clean hit. The bar holds up to three stocks and gains 20 charge for taking a hit, 15 for landing a hit, and 8 for blocking.
 

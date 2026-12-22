@@ -267,7 +267,8 @@ function makeHit(from, to, attack, age, direction, controls, held, autoBlock) {
   const back = direction === 1 ? controls.right : controls.left;
   const forward = back === controls.right ? controls.left : controls.right;
   const blocked = autoBlock || (grounded(to) && !to.attack && (!to.stun || to.blockstun)
-    && held.has(back) && !held.has(forward) && to.crouching === (attack.move.height === "low"));
+    && held.has(back) && !held.has(forward)
+    && (attack.move.height === "mid" || to.crouching === (attack.move.height === "low")));
   return { from, to, attack, age, direction, blocked };
 }
 
