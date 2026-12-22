@@ -2,7 +2,7 @@
 
 Fighting-Verse is an original 2D fighting game prototype with combo chains, directional blocking, and meter cancels.
 
-Open `index.html` in a desktop browser. Choose **Training Room** to practice with a stationary dummy or **Local Versus** for a two-player match on one keyboard.
+Open `index.html` in a desktop browser. Choose **Training Room** to practice with a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |

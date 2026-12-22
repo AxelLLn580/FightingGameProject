@@ -47,6 +47,9 @@
     #move-list button:hover { border-color: #9aefda; }
     #move-demo { width: min(640px, calc(100% - 32px)); }
     #move-demo canvas { margin: 12px 0; }
+    #versus-setup label { margin: 12px 0; }
+    #versus-setup select { background: #24334e; color: inherit; padding: 5px; font: inherit; }
+    #versus-setup form { margin-top: 8px; }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -120,5 +123,18 @@
     <p>EX specials: use the same motion, then press both punches or both kicks together for that move.</p>
     <p>EX specials build REV heat. At 100%, movement slows, correct blocks take chip damage, and EX and SPC lock until the gauge empties.</p>
   </main>
+  <dialog id="versus-setup" aria-labelledby="versus-title">
+    <h2 id="versus-title">Local Versus</h2>
+    <button id="start-pvp" type="button">Player vs Player</button>
+    <label>CPU Difficulty
+      <select id="cpu-difficulty">
+        <option value="easy">Easy</option>
+        <option value="medium" selected>Medium</option>
+        <option value="hard">Hard</option>
+      </select>
+    </label>
+    <button id="start-cpu" type="button">Player vs CPU</button>
+    <form method="dialog"><button type="submit">Back</button></form>
+  </dialog>
 </body>
 </html>

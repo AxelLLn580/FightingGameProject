@@ -32,6 +32,11 @@ const OVERHEAT_CHIP = 0.1;
 const VERSUS_COUNTDOWN_MS = 3000;
 const ROUND_BREAK_MS = 1500;
 const ROUNDS_TO_WIN = 2;
+const CPU_DIFFICULTIES = {
+  easy: { label: "Easy", reaction: 25, guardChance: 0.2, attackChance: 0.56, chainChance: 0 },
+  medium: { label: "Medium", reaction: 13, guardChance: 0.52, attackChance: 0.76, chainChance: 0.45 },
+  hard: { label: "Hard", reaction: 6, guardChance: 0.82, attackChance: 0.92, chainChance: 0.9 },
+};
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -347,10 +352,52 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   }
 }
 
-function step(players, held, pressed, training, dummyBlocks = false) {
+function cpuInput(cpu, player, opponent) {
+  const held = cpu.held;
+  const pressed = new Set();
+  if (cpu.wait > 0) {
+    cpu.wait--;
+    return pressed;
+  }
+  const { reaction, guardChance, attackChance, chainChance } = cpu.difficulty;
+  cpu.wait = reaction - 1;
+  held.clear();
+  if (player.knockedDown || (player.stun > 1 && !player.blockstun)) return pressed;
+
+  const controls = bindings[1];
+  const distance = Math.abs(opponent.x - player.x);
+  const toward = opponent.x >= player.x ? controls.right : controls.left;
+  const away = toward === controls.right ? controls.left : controls.right;
+  if (player.attack) {
+    if (player.attack.hit && Math.random() < chainChance) {
+      const next = Object.entries(moves).find(([, move]) => move.rank > player.attack.move.rank && move.range >= distance);
+      if (next) pressed.add(controls[next[0]]);
+    }
+    return pressed;
+  }
+
+  const incomingShot = opponent.projectiles.find((shot) =>
+    (player.x - shot.x) * shot.direction >= 0 && Math.abs(player.x - shot.x) < 105);
+  const approachingStrike = opponent.attack && !opponent.attack.spent && !opponent.attack.move.speed
+    && distance <= opponent.attack.move.range + 16 && Math.abs(player.y - opponent.y) <= 65;
+  if (grounded(player) && (approachingStrike || incomingShot) && Math.random() < guardChance) {
+    held.add(incomingShot ? (incomingShot.direction === 1 ? controls.right : controls.left) : away);
+    if (!incomingShot && opponent.attack.move.height === "low") held.add(controls.down);
+  } else if (distance <= 95 && Math.abs(player.y - opponent.y) <= 52 && Math.random() < attackChance) {
+    const choices = Object.entries(moves).filter(([, move]) => move.range >= distance);
+    const [name] = choices[Math.floor(Math.random() * choices.length)];
+    if (name.endsWith("Kick") && grounded(player) && Math.random() < chainChance) held.add(controls.down);
+    pressed.add(controls[name]);
+  } else if (distance > 58) {
+    held.add(toward);
+  }
+  return pressed;
+}
+
+function step(players, held, pressed, training, dummyBlocks = false, cpu = null) {
   const [one, two] = players;
   const startingX = players.map((player) => player.x);
-  const playerTwoHeld = training ? new Set() : held;
+  const playerTwoHeld = training ? new Set() : cpu ? cpu.held : held;
   const advances = players.map((player, index) => {
     if (!players[1 - index].cancelSlow) {
       player.slowProgress = 0;
@@ -361,9 +408,10 @@ function step(players, held, pressed, training, dummyBlocks = false) {
     player.slowProgress = Math.max(0, player.slowProgress - 1);
     return true;
   });
+  const playerTwoPressed = training ? playerTwoHeld : cpu
+    ? (advances[1] ? cpuInput(cpu, two, one) : new Set()) : pressed;
   const movement = players.map((player, index) => {
-    const idle = training && index === 1;
-    if (!idle) for (const code of pressed) player.delayedPresses.add(code);
+    for (const code of (index === 0 ? pressed : playerTwoPressed)) player.delayedPresses.add(code);
     if (!advances[index]) return undefined;
     const direction = updateFighter(player, players[1 - index], bindings[index],
       index === 0 ? held : playerTwoHeld, player.delayedPresses);
@@ -461,6 +509,8 @@ function boot() {
   const demoDescription = document.querySelector("#demo-description");
   let demo = null;
   const mode = document.querySelector("#mode");
+  const versusSetup = document.querySelector("#versus-setup");
+  const difficultySelect = document.querySelector("#cpu-difficulty");
   const resetButton = document.querySelector("#reset");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
@@ -477,6 +527,8 @@ function boot() {
   let accumulator = 0;
   let previous;
   let countdown = 0;
+  let cpuDifficulty = null;
+  let cpu = null;
   let wins = [0, 0];
   let roundResult = null;
   let roundBreak = 0;
@@ -648,6 +700,7 @@ function boot() {
     players = [fighter(STAGE_WIDTH / 2 - halfSpacing, "#72b9ff", 1),
       fighter(STAGE_WIDTH / 2 + halfSpacing, "#ffab67", -1)];
     players.forEach((player, index) => { player.cancelCharge = charge[index]; });
+    cpu = cpuDifficulty ? { difficulty: cpuDifficulty, wait: 0, held: new Set() } : null;
     held.clear();
     pressed.clear();
     accumulator = 0;
@@ -657,8 +710,9 @@ function boot() {
     roundBreak = 0;
     resetButton.textContent = "Reset round";
   }
-  function startGame(practice) {
+  function startGame(practice, difficulty = null) {
     training = practice;
+    cpuDifficulty = difficulty;
     wins = [0, 0];
     titleScreen.hidden = true;
     gameScreen.hidden = false;
@@ -668,7 +722,21 @@ function boot() {
     canvas.focus();
   }
   trainingButton.addEventListener("click", () => startGame(true));
-  document.querySelector("#open-versus").addEventListener("click", () => startGame(false));
+  const openVersusSetup = () => {
+    held.clear();
+    pressed.clear();
+    players.forEach((player) => player.delayedPresses.clear());
+    versusSetup.showModal();
+  };
+  document.querySelector("#open-versus").addEventListener("click", openVersusSetup);
+  document.querySelector("#start-pvp").addEventListener("click", () => {
+    versusSetup.close();
+    startGame(false);
+  });
+  document.querySelector("#start-cpu").addEventListener("click", () => {
+    versusSetup.close();
+    startGame(false, CPU_DIFFICULTIES[difficultySelect.value]);
+  });
   document.querySelector("#open-options").addEventListener("click", () => titleOptions.showModal());
   titleScreen.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch" || titleOptions.open) return;
@@ -687,7 +755,10 @@ function boot() {
     pressed.clear();
     trainingButton.focus();
   });
-  mode.addEventListener("click", () => startGame(!training));
+  mode.addEventListener("click", () => {
+    if (training) openVersusSetup();
+    else startGame(true);
+  });
   practiceMenu.addEventListener("close", () => {
     accumulator = 0;
     previous = undefined;
@@ -723,7 +794,7 @@ function boot() {
       }
       return;
     }
-    if (gameScreen.hidden) return;
+    if (gameScreen.hidden || versusSetup.open) return;
     if (event.code === "Escape" && training) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1107,12 +1178,13 @@ function boot() {
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
-      label(right ? (training ? "DUMMY" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
+      label(right ? (training ? "DUMMY" : cpu ? "CPU" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
       drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, player.revHeat, player.overheated, player.cancelCharge);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
-    label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
+    label(training ? "PRACTICE" : cpu ? `CPU · ${cpuDifficulty.label.toUpperCase()}` : "LOCAL VERSUS",
+      WIDTH / 2, 51, 17, "#eef0e8", "center");
     if (!training) label(`${wins[0]}  –  ${wins[1]}`, WIDTH / 2, 77, 17, "#eef0e8", "center");
     if (players.some((player) => player.cancelSlow)) {
       label("SPC CANCEL", WIDTH / 2, 119, 18, "#ffd36b", "center");
@@ -1285,12 +1357,12 @@ function boot() {
       }
     } else if (countdown > 0) {
       countdown = Math.max(0, countdown - elapsed);
-    } else if (!practiceMenu.open) {
+    } else if (!practiceMenu.open && !versusSetup.open) {
       accumulator += Math.min(100, elapsed);
     }
     previous = time;
-    while (!roundResult && !practiceMenu.open && accumulator >= interval) {
-      if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked);
+    while (!roundResult && !practiceMenu.open && !versusSetup.open && accumulator >= interval) {
+      if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked, cpu);
       pressed.clear();
       accumulator -= interval;
       if (!training && players.some((player) => player.health === 0)) {
@@ -1300,7 +1372,8 @@ function boot() {
         } else {
           wins[winner]++;
           const matchWon = wins[winner] === ROUNDS_TO_WIN;
-          roundResult = `PLAYER ${winner + 1} WINS THE ${matchWon ? "MATCH" : "ROUND"}`;
+          const winnerName = winner === 1 && cpu ? "CPU" : `PLAYER ${winner + 1}`;
+          roundResult = `${winnerName} WINS THE ${matchWon ? "MATCH" : "ROUND"}`;
           if (matchWon) resetButton.textContent = "Reset match";
         }
         roundBreak = ROUND_BREAK_MS;
