@@ -83,7 +83,7 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, cancelCharge: 0,
-    cancelWindow: 0, cancelSlow: false,
+    cancelWindow: 0, cancelSlow: false, slowProgress: 0, delayedPresses: new Set(),
     revHeat: 0, revDelay: 0, overheated: false,
     stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
     uppercutFall: false, forwardFall: false,
@@ -266,9 +266,9 @@ function makeHit(from, to, attack, age, direction, controls, held, autoBlock) {
   return { from, to, attack, age, direction, blocked };
 }
 
-function projectileHits(from, to, controls, held, autoBlock) {
+function projectileHits(from, to, controls, held, autoBlock, advanced) {
   const attack = from.attack;
-  if (attack?.move.speed && attack.age === attack.move.startup) {
+  if (advanced && attack?.move.speed && attack.age === attack.move.startup) {
     from.projectiles.push({ attack, x: from.x + from.facing * 24, y: from.y - 56,
       direction: from.facing, age: attack.age });
   }
@@ -348,18 +348,34 @@ function step(players, held, pressed, training, dummyBlocks = false) {
   const [one, two] = players;
   const startingX = players.map((player) => player.x);
   const playerTwoHeld = training ? new Set() : held;
-  const movement = [
-    updateFighter(one, two, bindings[0], held, pressed),
-    updateFighter(two, one, bindings[1], playerTwoHeld, training ? playerTwoHeld : pressed),
-  ];
+  const advances = players.map((player, index) => {
+    if (!players[1 - index].cancelSlow) {
+      player.slowProgress = 0;
+      return true;
+    }
+    player.slowProgress += CANCEL_TIME_SCALE;
+    if (player.slowProgress + 1e-9 < 1) return false;
+    player.slowProgress = Math.max(0, player.slowProgress - 1);
+    return true;
+  });
+  const movement = players.map((player, index) => {
+    const idle = training && index === 1;
+    if (!idle) for (const code of pressed) player.delayedPresses.add(code);
+    if (!advances[index]) return undefined;
+    const direction = updateFighter(player, players[1 - index], bindings[index],
+      index === 0 ? held : playerTwoHeld, player.delayedPresses);
+    player.delayedPresses.clear();
+    return direction;
+  });
   if (!two.stun) one.combo = 0;
   if (!one.stun) two.combo = 0;
 
-  for (const player of players) {
+  players.forEach((player, index) => {
+    if (!advances[index]) return;
     player.y = Math.min(FLOOR, player.y + player.vy);
     player.vy = grounded(player) ? 0 : player.vy + GRAVITY;
     player.x = clamp(player.x, STAGE_EDGE, STAGE_WIDTH - STAGE_EDGE);
-  }
+  });
 
   const leftIndex = one.x <= two.x ? 0 : 1;
   const left = players[leftIndex];
@@ -379,6 +395,7 @@ function step(players, held, pressed, training, dummyBlocks = false) {
   }
 
   players.forEach((player, index) => {
+    if (!advances[index]) return;
     const travel = player.x - startingX[index];
     const walking = grounded(player) && travel * movement[index] > 0.25;
     player.idlePhase += 0.075;
@@ -391,10 +408,10 @@ function step(players, held, pressed, training, dummyBlocks = false) {
 
   // Capture both contacts before applying stun so simultaneous strikes can trade.
   const hits = [
-    contact(one, two, bindings[1], playerTwoHeld, training && dummyBlocks),
-    contact(two, one, bindings[0], held),
-    ...projectileHits(one, two, bindings[1], playerTwoHeld, training && dummyBlocks),
-    ...projectileHits(two, one, bindings[0], held, false),
+    advances[0] ? contact(one, two, bindings[1], playerTwoHeld, training && dummyBlocks) : null,
+    advances[1] ? contact(two, one, bindings[0], held) : null,
+    ...projectileHits(one, two, bindings[1], playerTwoHeld, training && dummyBlocks, advances[0]),
+    ...projectileHits(two, one, bindings[0], held, false, advances[1]),
   ];
   for (const hit of hits) {
     if (hit) resolveHit(hit);
@@ -576,7 +593,7 @@ function boot() {
     ],
     "SPC Cancel": [
       { title: "SPC Cancel", buttons: ["lightPunch"], input: "On hit: SPC",
-        description: "Spend one Cancel Bar to end your move early. Time slows until you land another hit.", cancel: true },
+        description: "Spend one Cancel Bar to end your move early. Your opponent slows down until you land another hit.", cancel: true },
     ],
   };
   for (const [category, entries] of Object.entries(tutorialMoves)) {
@@ -712,6 +729,7 @@ function boot() {
       } else {
         held.clear();
         pressed.clear();
+        players.forEach((player) => player.delayedPresses.clear());
         practiceMenu.showModal();
       }
       return;
@@ -749,6 +767,7 @@ function boot() {
   window.addEventListener("blur", () => {
     held.clear();
     pressed.clear();
+    players.forEach((player) => player.delayedPresses.clear());
   });
 
   function box(x, y, w, h, color) {
@@ -1202,7 +1221,7 @@ function boot() {
     const { entry } = demo;
     const controls = bindings[0];
     const interval = 1000 / 60;
-    demo.elapsed += elapsed * (demo.fighters.some((player) => player.cancelSlow) ? CANCEL_TIME_SCALE : 1);
+    demo.elapsed += elapsed;
     if (!demo.fighters.length || demo.ticks >= 155) {
       demo.ticks = 0;
       demo.fighters = [fighter(810, "#72b9ff", 1), fighter(810 + (entry.distance ?? 54), "#ffab67", -1)];
@@ -1264,8 +1283,7 @@ function boot() {
     } else if (countdown > 0) {
       countdown = Math.max(0, countdown - elapsed);
     } else if (!practiceMenu.open) {
-      const slowed = players.some((player) => player.cancelSlow);
-      accumulator += Math.min(100, elapsed) * (slowed ? CANCEL_TIME_SCALE : 1);
+      accumulator += Math.min(100, elapsed);
     }
     previous = time;
     while (!roundResult && !practiceMenu.open && accumulator >= interval) {

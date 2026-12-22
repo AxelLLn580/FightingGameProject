@@ -29,6 +29,6 @@ EX specials add REV heat when they start. EX Projectile adds 15%, EX Dragon Punc
 
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
-Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. Press **SPC** within eight frames of a hit to spend one Cancel Bar and end the move early. Time runs at 45% speed until you land another clean hit. The bar holds up to three stocks and gains 20 charge for taking a hit, 15 for landing a hit, and 8 for blocking.
+Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. Press **SPC** within eight frames of a hit to spend one Cancel Bar and end the move early. Your opponent runs at 45% speed until you land another clean hit. The bar holds up to three stocks and gains 20 charge for taking a hit, 15 for landing a hit, and 8 for blocking.
 
 Local Versus is best of three. The first player to win two rounds wins the match. REV resets between rounds and unused Cancel Bar charge carries over.
