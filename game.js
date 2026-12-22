@@ -17,6 +17,11 @@ const KNOCKDOWN_FALL_FRAMES = 15;
 const MOTION_WINDOW = 36;
 const SPECIAL_BUFFER_FRAMES = 14;
 const EX_CHORD_FRAMES = 3;
+const REV_MAX = 10000;
+const REV_COOL_DELAY = 120;
+const REV_DRAIN = 20;
+const OVERHEAT_DRAIN = 35;
+const OVERHEAT_SPEED = 0.75;
 const VERSUS_COUNTDOWN_MS = 3000;
 const GRAVITY = 0.62;
 const moves = {
@@ -28,23 +33,23 @@ const moves = {
 const projectiles = {
   lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
   heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
-  ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true },
+  ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true, revCost: 25 },
 };
 const dragonPunches = {
   lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8, knockdown: true },
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11, knockdown: true },
-  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true },
+  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true, revCost: 35 },
 };
 const diveKicks = {
   ground: {
     lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50, knockdown: true },
     heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125, knockdown: true },
-    ex: { name: "exGroundDiveKick", startup: 6, active: 24, total: 44, range: 74, damage: 32, stun: 30, rank: 5, height: "mid", kick: true, slideDistance: 576, stopOnContact: true, knockdown: true, enhanced: true },
+    ex: { name: "exGroundDiveKick", startup: 6, active: 24, total: 44, range: 74, damage: 32, stun: 30, rank: 5, height: "mid", kick: true, slideDistance: 576, stopOnContact: true, knockdown: true, enhanced: true, revCost: 30 },
   },
   air: {
     lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8, knockdown: true },
     heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6, knockdown: true },
-    ex: { name: "exAirDiveKick", startup: 5, active: 32, total: 49, range: 83, damage: 13, stun: 25, rank: 5, height: "mid", kick: true, travel: 10, descent: 7, hitLimit: 3, hitInterval: 4, launch: 10, enhanced: true },
+    ex: { name: "exAirDiveKick", startup: 5, active: 32, total: 49, range: 83, damage: 13, stun: 25, rank: 5, height: "mid", kick: true, travel: 10, descent: 7, hitLimit: 3, hitInterval: 4, launch: 10, enhanced: true, revCost: 35 },
   },
 };
 const bindings = [
@@ -69,6 +74,7 @@ function cameraCenter([one, two]) {
 
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
+    revHeat: 0, revDelay: 0, overheated: false,
     stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
     uppercutFall: false, forwardFall: false,
     attack: null, lastMove: null, crouching: false, combo: 0, buffer: null, cancelFlash: 0,
@@ -77,6 +83,12 @@ function fighter(x, color, facing) {
 }
 
 function updateFighter(player, opponent, controls, held, pressed) {
+  if (player.revDelay > 0) {
+    player.revDelay--;
+  } else if (player.revHeat > 0) {
+    player.revHeat = Math.max(0, player.revHeat - (player.overheated ? OVERHEAT_DRAIN : REV_DRAIN));
+    if (!player.revHeat) player.overheated = false;
+  }
   const waitingForLanding = player.knockedDown && !grounded(player);
   player.stun = Math.max(waitingForLanding ? 1 : 0, player.stun - 1);
   if (player.knockedDown) player.downFrames++;
@@ -159,9 +171,10 @@ function updateFighter(player, opponent, controls, held, pressed) {
     }
   }
   if (player.buffer && --player.buffer.frames <= 0) player.buffer = null;
+  if (player.overheated && player.buffer?.special?.revCost) player.buffer = null;
   if (player.stun) return;
 
-  if (wantsCancel && player.attack?.hit && player.meter >= CANCEL_COST) {
+  if (!player.overheated && wantsCancel && player.attack?.hit && player.meter >= CANCEL_COST) {
     player.meter -= CANCEL_COST;
     player.attack = null;
     player.cancelFlash = 13;
@@ -181,6 +194,11 @@ function updateFighter(player, opponent, controls, held, pressed) {
       player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false, hits: 0, nextHitAge: 0 };
       player.lastMove = record;
       player.buffer = null;
+      if (move.revCost) {
+        player.revHeat = Math.min(REV_MAX, player.revHeat + move.revCost * REV_MAX / 100);
+        player.revDelay = REV_COOL_DELAY;
+        player.overheated = player.revHeat === REV_MAX;
+      }
     }
   }
   const launchAttack = player.attack?.move.launch && !player.attack.move.descent;
@@ -200,7 +218,8 @@ function updateFighter(player, opponent, controls, held, pressed) {
 
   const direction = Number(held.has(controls.right)) - Number(held.has(controls.left));
   const walkSpeed = direction === -player.facing ? 2.88 : 3.84;
-  player.x += direction * (grounded(player) && !steeringJump ? walkSpeed : 3.5);
+  const speed = grounded(player) && !steeringJump ? walkSpeed : 3.5;
+  player.x += direction * speed * (player.overheated ? OVERHEAT_SPEED : 1);
   if (grounded(player) && pressed.has(controls.jump)) player.vy = -12;
   return direction;
 }
@@ -712,12 +731,14 @@ function boot() {
     box(x, y, width, height, "#384455");
     box(reverse ? x + width * (1 - fraction) : x, y, width * fraction, height, color);
   }
-  function drawRevGauge(center, color, reverse, percent, value) {
+  function drawRevGauge(center, color, reverse, heat, overheated, value) {
     const base = -34;
     const radius = 53;
     const start = Math.PI * 1.1;
     const end = Math.PI * 1.9;
-    const fraction = percent / 100;
+    const fraction = heat / REV_MAX;
+    const percent = heat === REV_MAX ? 100 : Math.min(99, Math.ceil(heat / (REV_MAX / 100)));
+    const revColor = overheated ? "#ff925c" : color;
     ctx.save();
     ctx.translate(center, 485);
     ctx.scale(0.72, 0.72);
@@ -731,7 +752,7 @@ function boot() {
     if (fraction > 0) {
       const origin = reverse ? end : start;
       const sweep = (end - start) * fraction * (reverse ? -1 : 1);
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = revColor;
       ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.arc(0, base, radius, origin, origin + sweep, reverse);
@@ -740,9 +761,9 @@ function boot() {
     for (let mark = 0; mark <= 4; mark++) {
       const angle = start + (end - start) * mark / 4;
       const point = (r) => [Math.cos(angle) * r, base + Math.sin(angle) * r];
-      strokePath([point(49), point(57)], color, mark === 2 ? 2 : 1);
+      strokePath([point(49), point(57)], revColor, mark === 2 ? 2 : 1);
     }
-    label("REV", 0, -63, 12, color, "center");
+    label(overheated ? "OVERHEAT" : "REV", 0, -63, 12, revColor, "center");
     label(`${percent}%`, 0, -37, 25, "#f5f7ff", "center");
 
     box(-78, -26, 156, 26, "#111827");
@@ -1028,7 +1049,7 @@ function boot() {
       const x = right ? 590 : 40;
       label(right ? (training ? "DUMMY" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
-      drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, 0, 0);
+      drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, player.revHeat, player.overheated, 0);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
     label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
