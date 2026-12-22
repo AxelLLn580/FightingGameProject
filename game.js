@@ -302,9 +302,12 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.x = clamp(to.x + pushDirection * pushback,
     Math.max(STAGE_EDGE, from.x - MAX_FIGHTER_DISTANCE),
     Math.min(STAGE_WIDTH - STAGE_EDGE, from.x + MAX_FIGHTER_DISTANCE));
-  from.x = clamp(from.x - pushDirection * (blocked ? 8 : 12),
-    Math.max(STAGE_EDGE, to.x - MAX_FIGHTER_DISTANCE),
-    Math.min(STAGE_WIDTH - STAGE_EDGE, to.x + MAX_FIGHTER_DISTANCE));
+  const corner = pushDirection === 1 ? STAGE_WIDTH - STAGE_EDGE : STAGE_EDGE;
+  if (to.x === corner) {
+    from.x = clamp(from.x - pushDirection * (blocked ? 8 : 12),
+      Math.max(STAGE_EDGE, to.x - MAX_FIGHTER_DISTANCE),
+      Math.min(STAGE_WIDTH - STAGE_EDGE, to.x + MAX_FIGHTER_DISTANCE));
+  }
   if (blocked) {
     from.combo = 0;
     to.cancelCharge = Math.min(CANCEL_CAPACITY, to.cancelCharge + CANCEL_BLOCK);
