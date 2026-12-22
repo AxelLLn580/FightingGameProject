@@ -20,8 +20,9 @@ const EX_CHORD_FRAMES = 3;
 const REV_MAX = 10000;
 const REV_COOL_DELAY = 120;
 const REV_DRAIN = 20;
-const OVERHEAT_DRAIN = 35;
+const OVERHEAT_DRAIN = 18;
 const OVERHEAT_SPEED = 0.75;
+const OVERHEAT_CHIP = 0.1;
 const VERSUS_COUNTDOWN_MS = 3000;
 const GRAVITY = 0.62;
 const moves = {
@@ -33,23 +34,23 @@ const moves = {
 const projectiles = {
   lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
   heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
-  ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true, revCost: 25 },
+  ex: { name: "exProjectile", startup: 8, total: 32, speed: 14, damage: 34, stun: 29, rank: 5, height: "mid", enhanced: true, revCost: 15 },
 };
 const dragonPunches = {
   lightPunch: { name: "lightDragonPunch", startup: 6, active: 5, total: 35, range: 78, damage: 19, stun: 20, rank: 5, height: "mid", rise: 8, knockdown: true },
   heavyPunch: { name: "heavyDragonPunch", startup: 11, active: 6, total: 49, range: 91, damage: 31, stun: 26, rank: 5, height: "mid", rise: 11, knockdown: true },
-  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true, revCost: 35 },
+  ex: { name: "exDragonPunch", startup: 5, active: 7, total: 50, range: 101, damage: 42, stun: 44, rank: 5, height: "mid", launch: 12, enhanced: true, revCost: 20 },
 };
 const diveKicks = {
   ground: {
     lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50, knockdown: true },
     heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125, knockdown: true },
-    ex: { name: "exGroundDiveKick", startup: 6, active: 24, total: 44, range: 74, damage: 32, stun: 30, rank: 5, height: "mid", kick: true, slideDistance: 576, stopOnContact: true, knockdown: true, enhanced: true, revCost: 30 },
+    ex: { name: "exGroundDiveKick", startup: 6, active: 24, total: 44, range: 74, damage: 32, stun: 30, rank: 5, height: "mid", kick: true, slideDistance: 576, stopOnContact: true, knockdown: true, enhanced: true, revCost: 18 },
   },
   air: {
     lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8, knockdown: true },
     heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6, knockdown: true },
-    ex: { name: "exAirDiveKick", startup: 5, active: 32, total: 49, range: 83, damage: 13, stun: 25, rank: 5, height: "mid", kick: true, travel: 10, descent: 7, hitLimit: 3, hitInterval: 4, launch: 10, enhanced: true, revCost: 35 },
+    ex: { name: "exAirDiveKick", startup: 5, active: 32, total: 49, range: 83, damage: 13, stun: 25, rank: 5, height: "mid", kick: true, travel: 10, descent: 7, hitLimit: 3, hitInterval: 4, launch: 10, enhanced: true, revCost: 20 },
   },
 };
 const bindings = [
@@ -294,6 +295,10 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
     Math.min(STAGE_WIDTH - STAGE_EDGE, to.x + MAX_FIGHTER_DISTANCE));
   if (blocked) {
     from.combo = 0;
+    if (to.overheated) {
+      const chip = Math.max(1, Math.floor(move.damage * OVERHEAT_CHIP));
+      to.health = Math.max(0, to.health - chip);
+    }
     to.stun = BLOCKSTUN;
     to.blockstun = true;
     return;
