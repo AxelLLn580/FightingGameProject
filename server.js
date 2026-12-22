@@ -17,7 +17,8 @@ const actions = Object.keys(bindings[0]);
 
 function createApp(localHandler) {
   const app = express();
-  const database = !localHandler && !process.env.GAME_SERVER_URL && process.env.DATABASE_URL;
+  const database = !localHandler && !process.env.GAME_SERVER_URL
+    && (process.env.DATABASE_URL || process.env.POSTGRES_URL);
   app.disable("x-powered-by");
   app.get(["/", "/index.html"], (_request, response) => {
     response.type("html").send(fs.readFileSync(path.join(__dirname, "public", "index.html")));
