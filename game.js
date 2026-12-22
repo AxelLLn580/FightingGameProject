@@ -32,6 +32,8 @@ const OVERHEAT_CHIP = 0.1;
 const VERSUS_COUNTDOWN_MS = 3000;
 const ROUND_BREAK_MS = 1500;
 const ROUNDS_TO_WIN = 2;
+const THROW_TECH_FRAMES = 6;
+const THROW_TECH_SPACING = 116;
 const CPU_DIFFICULTIES = {
   easy: { label: "Easy", reaction: 25, guardChance: 0.2, attackChance: 0.56, chainChance: 0 },
   medium: { label: "Medium", reaction: 13, guardChance: 0.52, attackChance: 0.76, chainChance: 0.45 },
@@ -44,6 +46,9 @@ const moves = {
   heavyPunch: { startup: 9, active: 5, total: 28, range: 95, damage: 25, stun: 24, rank: 3, height: "mid" },
   heavyKick: { startup: 12, active: 5, total: 34, range: 112, damage: 28, stun: 27, rank: 4, height: "mid", crouchHeight: "low", kick: true },
 };
+const forwardThrow = { name: "forwardThrow", startup: 4, active: 2, total: 29, range: 61,
+  damage: 24, stun: 28, rank: 0, height: "throw", grab: true, knockdown: true };
+const backThrow = { ...forwardThrow, name: "backThrow", swapSides: true };
 const projectiles = {
   lightPunch: { name: "lightProjectile", startup: 10, total: 32, speed: 5, damage: 12, stun: 18, rank: 5, height: "mid" },
   heavyPunch: { name: "heavyProjectile", startup: 20, total: 46, speed: 11, damage: 24, stun: 25, rank: 5, height: "mid" },
@@ -89,6 +94,7 @@ function cameraCenter([one, two]) {
 function fighter(x, color, facing) {
   return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, cancelCharge: 0,
     cancelWindow: 0, cancelSlow: false, slowProgress: 0, delayedPresses: new Set(),
+    grabbed: null, grabInput: false, techFlash: 0,
     revHeat: 0, revDelay: 0, overheated: false,
     stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
     uppercutFall: false, forwardFall: false,
@@ -113,6 +119,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
   player.crouching = grounded(player) && held.has(controls.down);
   player.cancelFlash = Math.max(0, player.cancelFlash - 1);
+  player.techFlash = Math.max(0, player.techFlash - 1);
   player.cancelWindow = Math.max(0, player.cancelWindow - 1);
   if (player.impact && --player.impact.frames === 0) player.impact = null;
 
@@ -129,6 +136,13 @@ function updateFighter(player, opponent, controls, held, pressed) {
   const wantsCancel = pressed.has(controls.spc);
   const forward = player.facing === 1 ? controls.right : controls.left;
   const back = player.facing === 1 ? controls.left : controls.right;
+  const lightPunch = pressed.has(controls.lightPunch);
+  const lightKick = pressed.has(controls.lightKick);
+  const earlyLight = player.attack?.age <= 2 && (
+    (player.attack.name === "lightPunch" && lightKick) || (player.attack.name === "lightKick" && lightPunch));
+  player.grabInput = (lightPunch && (lightKick || held.has(controls.lightKick)))
+    || (lightKick && held.has(controls.lightPunch)) || earlyLight;
+  if (player.grabbed) return;
   player.motionFrames = Math.max(0, player.motionFrames - 1);
   if (!player.motionFrames || player.motionFacing !== player.facing) {
     player.motionDirection = null;
@@ -155,7 +169,13 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.motionSpecial = projectiles;
   }
   const pending = player.buffer;
-  if (pending?.chordFrames && pressed.has(pending.otherButton)) {
+  if (player.grabInput && grounded(player)) {
+    if (earlyLight) player.attack = null;
+    player.buffer = { name: "lightPunch", special: held.has(back) || pressed.has(back) ? backThrow : forwardThrow, frames: 9 };
+    player.motionFrames = 0;
+    player.motionDirection = null;
+    player.motionSpecial = null;
+  } else if (pending?.chordFrames && pressed.has(pending.otherButton)) {
     pending.special = pending.enhanced;
     pending.chordFrames = 0;
   } else {
@@ -252,7 +272,7 @@ function hitStun(move, contactAge) {
 
 function contact(from, to, controls, held, autoBlock = false) {
   const attack = from.attack;
-  if (!active(attack) || attack.spent || attack.age < attack.nextHitAge || to.knockedDown) return null;
+  if (!active(attack) || attack.move.grab || attack.spent || attack.age < attack.nextHitAge || to.knockedDown) return null;
   if (attack.move.descent && grounded(from)) return null;
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
@@ -266,7 +286,7 @@ function contact(from, to, controls, held, autoBlock = false) {
 function makeHit(from, to, attack, age, direction, controls, held, autoBlock) {
   const back = direction === 1 ? controls.right : controls.left;
   const forward = back === controls.right ? controls.left : controls.right;
-  const blocked = autoBlock || (grounded(to) && !to.attack && (!to.stun || to.blockstun)
+  const blocked = autoBlock || (grounded(to) && !to.attack && !to.grabbed && (!to.stun || to.blockstun)
     && held.has(back) && !held.has(forward)
     && (attack.move.height === "mid" || to.crouching === (attack.move.height === "low")));
   return { from, to, attack, age, direction, blocked };
@@ -304,7 +324,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
     y: to.y - (move.height === "low" ? 28 : to.crouching ? 44 : 58), direction, rank: move.rank, blocked };
   const pushDirection = Math.sign(to.x - from.x) || direction;
   const uppercutFall = Boolean(move.knockdown && move.rise);
-  const pushback = blocked ? 20 : uppercutFall ? 26 : 6;
+  const pushback = blocked ? 20 : move.grab ? 33 : uppercutFall ? 26 : 6;
   to.x = clamp(to.x + pushDirection * pushback,
     Math.max(STAGE_EDGE, from.x - MAX_FIGHTER_DISTANCE),
     Math.min(STAGE_WIDTH - STAGE_EDGE, from.x + MAX_FIGHTER_DISTANCE));
@@ -335,6 +355,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   const damage = Math.min(to.health, Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
   record.damage = move.hitLimit && attack.hits > 1 ? record.damage + damage : damage;
   to.health -= damage;
+  to.grabbed = null;
   to.attack = null;
   to.blockstun = false;
   to.knockedDown = Boolean(move.knockdown);
@@ -351,6 +372,63 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   } else if (!to.knockedDown && !grounded(to)) {
     to.vy = Math.min(to.vy, -3);
   }
+}
+
+function techThrow(one, two) {
+  const left = one.x <= two.x ? one : two;
+  const right = left === one ? two : one;
+  left.x = clamp((left.x + right.x - THROW_TECH_SPACING) / 2,
+    STAGE_EDGE, STAGE_WIDTH - STAGE_EDGE - THROW_TECH_SPACING);
+  right.x = left.x + THROW_TECH_SPACING;
+  for (const player of [one, two]) {
+    player.attack = null;
+    player.buffer = null;
+    player.grabbed = null;
+    player.techFlash = 18;
+    player.stun = 10;
+  }
+}
+
+function updateThrows(players, advances) {
+  players.forEach((defender, index) => {
+    if (!advances[index] || !defender.grabbed) return;
+    const { attacker, attack } = defender.grabbed;
+    if (defender.grabInput && attacker.attack === attack) {
+      techThrow(attacker, defender);
+      return;
+    }
+    if (attacker.attack !== attack || !attacker.health || !defender.health) {
+      defender.grabbed = null;
+      return;
+    }
+    if (--defender.grabbed.frames > 0) return;
+    defender.grabbed = null;
+    let direction = attacker.facing;
+    if (attack.move.swapSides) {
+      [attacker.x, defender.x] = [defender.x, attacker.x];
+      direction *= -1;
+      attacker.facing = direction;
+      defender.facing = -direction;
+    }
+    resolveHit({ from: attacker, to: defender, attack, age: attack.age, direction, blocked: false });
+  });
+  players.forEach((attacker, index) => {
+    const defender = players[1 - index];
+    const attack = attacker.attack;
+    if (!advances[index] || !active(attack) || !attack.move.grab || attack.spent
+      || !grounded(attacker) || !grounded(defender) || defender.stun || defender.grabbed
+      || !attacker.health || !defender.health) return;
+    const distance = (defender.x - attacker.x) * attacker.facing;
+    if (distance < 0 || distance > attack.move.range) return;
+    attack.spent = true;
+    if (defender.attack?.move.grab && defender.attack.age <= defender.attack.move.startup) {
+      techThrow(attacker, defender);
+    } else {
+      defender.attack = null;
+      defender.buffer = null;
+      defender.grabbed = { attacker, attack, frames: THROW_TECH_FRAMES };
+    }
+  });
 }
 
 function cpuInput(cpu, player, opponent) {
@@ -468,6 +546,7 @@ function step(players, held, pressed, training, dummyBlocks = false, cpu = null)
   for (const hit of hits) {
     if (hit) resolveHit(hit);
   }
+  updateThrows(players, advances);
   for (const player of players) player.x = clamp(player.x, STAGE_EDGE, STAGE_WIDTH - STAGE_EDGE);
   if (training && two.health === 0) two.health = MAX_HEALTH;
 }
@@ -650,6 +729,14 @@ function boot() {
         description: "Rushes across the screen, stopping on contact. A clean hit knocks the opponent down.", motion: ["down", "left"], distance: 280 },
       { title: "EX Air Dive Kick", buttons: ["lightKick", "heavyKick"], input: "In air: Down → Back + both kicks",
         description: "Hits up to three times. The final hit launches the opponent for a follow-up.", motion: ["down", "left"], air: true, distance: 150 },
+    ],
+    Throws: [
+      { title: "Forward Throw", buttons: ["lightPunch", "lightKick"], input: "Light Punch + Light Kick",
+        description: "Grab a nearby grounded opponent through their guard and throw them forward." },
+      { title: "Back Throw", buttons: ["lightPunch", "lightKick"], input: "Hold Back + Light Punch + Light Kick",
+        description: "Grab a nearby grounded opponent and switch sides before throwing them.", backThrow: true },
+      { title: "Throw Tech", buttons: ["lightPunch", "lightKick"], input: "Light Punch + Light Kick after being grabbed",
+        description: "Break the throw within six frames to push both fighters apart.", tech: true },
     ],
     "SPC Cancel": [
       { title: "SPC Cancel", buttons: ["lightPunch"], input: "On hit: SPC",
@@ -959,7 +1046,8 @@ function boot() {
     const release = attack && attack.age >= attack.move.startup
       ? Math.max(0, 1 - (attack.age - attack.move.startup) / ((attack.move.active ?? 0) + 7)) : 0;
     const hip = [crouching ? -4 : 0, (crouching ? -24 : -43) + breath * (1 - moving) - Math.abs(stride) * 4 * moving + anticipation * 8];
-    const lean = stun && !blockstun ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
+    const lean = player.grabbed || (stun && !blockstun)
+      ? -14 : 4 + 6 * moving * walkDirection - anticipation * 15 + release * 16;
     const shoulder = [lean, hip[1] - 31 + breath * 1.5 * (1 - moving)];
     const head = [shoulder[0] + 3, shoulder[1] - 16];
     const fall = clamp(player.downFrames / KNOCKDOWN_FALL_FRAMES, 0, 1);
@@ -1025,7 +1113,7 @@ function boot() {
       strokePath([[-56, -3], [-21, -3]], attack.move.enhanced ? "#ffd36b" : color, 2);
       strokePath([[-46, -8], [-31, -8]], "#eef0e8", 1);
       ctx.globalAlpha = 1;
-    } else if (!sliding && release > 0.45 && !attack.move.speed) {
+    } else if (!sliding && release > 0.45 && !attack.move.speed && !attack.move.grab) {
       const reach = attack.move.rank < 3 ? 56 : 76;
       const height = risingPunch ? -41 : attack.move.height === "low" ? 47 : kick ? 31 : 2;
       const origin = shoulder[1] + (kick ? 28 : 0);
@@ -1087,6 +1175,10 @@ function boot() {
       } else if (diving) {
         blendPose(elbow, right ? -9 : -36, right ? -74 : -51);
         blendPose(hand, right ? 4 : -28, right ? -67 : -38);
+      } else if (attack?.move.grab) {
+        elbow[0] += 22 * release;
+        hand[0] += 27 * release;
+        hand[1] -= 5 * release;
       } else if (attack?.move.speed) {
         elbow[0] += 14 * release - 8 * anticipation;
         hand[0] += 23 * release - 19 * anticipation;
@@ -1215,6 +1307,9 @@ function boot() {
     if (players.some((player) => player.cancelSlow)) {
       label("SPC CANCEL", WIDTH / 2, 119, 18, "#ffd36b", "center");
     }
+    if (players.some((player) => player.techFlash)) {
+      label("THROW TECH", WIDTH / 2, 142, 18, "#9aefda", "center");
+    }
     if (countdown > 0) {
       box(WIDTH / 2 - 48, 195, 96, 86, "#11151d");
       label(String(Math.ceil(countdown / 1000)), WIDTH / 2, 260, 64, "#eef0e8", "center");
@@ -1335,6 +1430,7 @@ function boot() {
       if (entry.motion && demo.ticks === 23) pressed.add(controls[entry.motion[0]]);
       if (demo.ticks === 24) {
         if (entry.crouch) held.add(controls.down);
+        if (entry.backThrow) held.add(controls.left);
         if (entry.motion) pressed.add(controls[entry.motion[1]]);
         for (const action of entry.buttons) pressed.add(controls[action]);
       }
@@ -1342,7 +1438,11 @@ function boot() {
         pressed.add(controls.spc);
       }
       if (entry.cancel && demo.ticks === 36) pressed.add(controls.heavyPunch);
-      step(demo.fighters, held, pressed, true);
+      if (entry.tech && demo.ticks === 30) {
+        pressed.add(bindings[1].lightPunch);
+        pressed.add(bindings[1].lightKick);
+      }
+      step(demo.fighters, held, pressed, !entry.tech);
       demo.ticks++;
       demo.elapsed -= interval;
     }
@@ -1363,6 +1463,9 @@ function boot() {
       if (player.impact) drawImpact(player.impact);
     }
     ctx.restore();
+    if (demo.fighters.some((player) => player.techFlash)) {
+      label("THROW TECH", demoCanvas.width / 2, 33, 18, "#9aefda", "center");
+    }
     ctx = arenaContext;
   }
 

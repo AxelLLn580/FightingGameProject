@@ -32,3 +32,5 @@ Hold away from the opponent to block highs and mids. Hold down and away to block
 Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. Press **SPC** within eight frames of a hit to spend one Cancel Bar and end the move early. Your opponent runs at 45% speed until you land another clean hit. The bar holds up to three stocks and gains 20 charge for taking a hit, 15 for landing a hit, and 8 for blocking.
 
 Local Versus is best of three. The first player to win two rounds wins the match. REV resets between rounds and unused Cancel Bar charge carries over.
+
+Press **Light Punch + Light Kick** to throw a nearby grounded opponent through their guard. Hold back with both buttons to switch sides and throw backward. The defender can press both buttons within six frames of being grabbed to break the throw and create space.
