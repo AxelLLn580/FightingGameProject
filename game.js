@@ -10,7 +10,13 @@ const CAMERA_EDGE_PADDING = 18;
 const CAMERA_VIEW_WIDTH = MAX_FIGHTER_DISTANCE + CAMERA_EDGE_PADDING * 2;
 const CAMERA_ZOOM = WIDTH / CAMERA_VIEW_WIDTH;
 const MAX_HEALTH = 300;
-const CANCEL_COST = 50;
+const CANCEL_STOCK = 100;
+const CANCEL_CAPACITY = 3 * CANCEL_STOCK;
+const CANCEL_HIT_TAKEN = 20;
+const CANCEL_HIT_GIVEN = 15;
+const CANCEL_BLOCK = 8;
+const CANCEL_WINDOW = 8;
+const CANCEL_TIME_SCALE = 0.45;
 const BLOCKSTUN = 10;
 const KNOCKDOWN_ADVANTAGE = 8;
 const KNOCKDOWN_FALL_FRAMES = 15;
@@ -24,6 +30,8 @@ const OVERHEAT_DRAIN = 18;
 const OVERHEAT_SPEED = 0.75;
 const OVERHEAT_CHIP = 0.1;
 const VERSUS_COUNTDOWN_MS = 3000;
+const ROUND_BREAK_MS = 1500;
+const ROUNDS_TO_WIN = 2;
 const GRAVITY = 0.62;
 const moves = {
   lightPunch: { startup: 5, active: 4, total: 17, range: 80, damage: 14, stun: 19, rank: 1, height: "high" },
@@ -74,7 +82,8 @@ function cameraCenter([one, two]) {
 }
 
 function fighter(x, color, facing) {
-  return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, meter: 50,
+  return { x, y: FLOOR, vy: 0, color, facing, health: MAX_HEALTH, cancelCharge: 0,
+    cancelWindow: 0, cancelSlow: false,
     revHeat: 0, revDelay: 0, overheated: false,
     stun: 0, blockstun: false, knockedDown: false, downFrames: 0, downDirection: 0,
     uppercutFall: false, forwardFall: false,
@@ -99,6 +108,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   }
   player.crouching = grounded(player) && held.has(controls.down);
   player.cancelFlash = Math.max(0, player.cancelFlash - 1);
+  player.cancelWindow = Math.max(0, player.cancelWindow - 1);
   if (player.impact && --player.impact.frames === 0) player.impact = null;
 
   if (player.attack) {
@@ -111,7 +121,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (!player.attack && grounded(player) && !player.stun && opponent.x !== player.x) {
     player.facing = Math.sign(opponent.x - player.x);
   }
-  const wantsCancel = pressed.has(controls.spc) && held.has(controls.down);
+  const wantsCancel = pressed.has(controls.spc);
   const forward = player.facing === 1 ? controls.right : controls.left;
   const back = player.facing === 1 ? controls.left : controls.right;
   player.motionFrames = Math.max(0, player.motionFrames - 1);
@@ -175,9 +185,11 @@ function updateFighter(player, opponent, controls, held, pressed) {
   if (player.overheated && player.buffer?.special?.revCost) player.buffer = null;
   if (player.stun) return;
 
-  if (!player.overheated && wantsCancel && player.attack?.hit && player.meter >= CANCEL_COST) {
-    player.meter -= CANCEL_COST;
+  if (!player.overheated && wantsCancel && player.cancelWindow && player.cancelCharge >= CANCEL_STOCK) {
+    player.cancelCharge -= CANCEL_STOCK;
     player.attack = null;
+    player.cancelWindow = 0;
+    player.cancelSlow = true;
     player.cancelFlash = 13;
   }
 
@@ -295,6 +307,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
     Math.min(STAGE_WIDTH - STAGE_EDGE, to.x + MAX_FIGHTER_DISTANCE));
   if (blocked) {
     from.combo = 0;
+    to.cancelCharge = Math.min(CANCEL_CAPACITY, to.cancelCharge + CANCEL_BLOCK);
     if (to.overheated) {
       const chip = Math.max(1, Math.floor(move.damage * OVERHEAT_CHIP));
       to.health = Math.max(0, to.health - chip);
@@ -306,8 +319,10 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
 
   attack.hit = true;
   from.combo++;
-  from.meter = Math.min(100, from.meter + 9);
-  to.meter = Math.min(100, to.meter + 5);
+  from.cancelCharge = Math.min(CANCEL_CAPACITY, from.cancelCharge + CANCEL_HIT_GIVEN);
+  to.cancelCharge = Math.min(CANCEL_CAPACITY, to.cancelCharge + CANCEL_HIT_TAKEN);
+  from.cancelWindow = CANCEL_WINDOW + 1;
+  from.cancelSlow = false;
   const damage = Math.min(to.health, Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
   record.damage = move.hitLimit && attack.hits > 1 ? record.damage + damage : damage;
   to.health -= damage;
@@ -426,6 +441,7 @@ function boot() {
   const demoDescription = document.querySelector("#demo-description");
   let demo = null;
   const mode = document.querySelector("#mode");
+  const resetButton = document.querySelector("#reset");
   const practiceMenu = document.querySelector("#practice-menu");
   const showFrameData = document.querySelector("#show-frame-data");
   const showDistanceRuler = document.querySelector("#show-distance-ruler");
@@ -441,6 +457,9 @@ function boot() {
   let accumulator = 0;
   let previous;
   let countdown = 0;
+  let wins = [0, 0];
+  let roundResult = null;
+  let roundBreak = 0;
 
   function keyName(code) {
     const symbols = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
@@ -555,9 +574,9 @@ function boot() {
       { title: "EX Air Dive Kick", buttons: ["lightKick", "heavyKick"], input: "In air: Down → Back + both kicks",
         description: "Hits up to three times. The final hit launches the opponent for a follow-up.", motion: ["down", "left"], air: true, distance: 150 },
     ],
-    "Meter Cancel": [
-      { title: "Meter Cancel", buttons: ["lightPunch"], input: "On hit: Down + SPC",
-        description: "Spend 50 meter to end your current move early.", cancel: true },
+    "SPC Cancel": [
+      { title: "SPC Cancel", buttons: ["lightPunch"], input: "On hit: SPC",
+        description: "Spend one Cancel Bar to end your move early. Time slows until you land another hit.", cancel: true },
     ],
   };
   for (const [category, entries] of Object.entries(tutorialMoves)) {
@@ -603,18 +622,24 @@ function boot() {
     bindingStatus.textContent = "Select a binding to change it.";
   });
 
-  function reset() {
+  function reset(keepCharge = false) {
     const halfSpacing = training ? 23 : 75;
+    const charge = keepCharge ? players.map((player) => player.cancelCharge) : [0, 0];
     players = [fighter(STAGE_WIDTH / 2 - halfSpacing, "#72b9ff", 1),
       fighter(STAGE_WIDTH / 2 + halfSpacing, "#ffab67", -1)];
+    players.forEach((player, index) => { player.cancelCharge = charge[index]; });
     held.clear();
     pressed.clear();
     accumulator = 0;
     previous = undefined;
     countdown = training ? 0 : VERSUS_COUNTDOWN_MS;
+    roundResult = null;
+    roundBreak = 0;
+    resetButton.textContent = "Reset round";
   }
   function startGame(practice) {
     training = practice;
+    wins = [0, 0];
     titleScreen.hidden = true;
     gameScreen.hidden = false;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
@@ -648,7 +673,11 @@ function boot() {
     previous = undefined;
     canvas.focus();
   });
-  document.querySelector("#reset").addEventListener("click", reset);
+  resetButton.addEventListener("click", () => {
+    const keepCharge = !training && !wins.includes(ROUNDS_TO_WIN);
+    if (!keepCharge) wins = [0, 0];
+    reset(keepCharge);
+  });
   window.addEventListener("keydown", (event) => {
     if (titleOptions.open && pendingBinding) {
       if (event.code === "Tab") return;
@@ -691,7 +720,7 @@ function boot() {
     const code = inputCode(event);
     if (!keys.has(code)) return;
     event.preventDefault();
-    if (countdown > 0) return;
+    if (countdown > 0 || roundResult) return;
     if (!event.repeat) pressed.add(code);
     held.add(code);
   });
@@ -736,7 +765,7 @@ function boot() {
     box(x, y, width, height, "#384455");
     box(reverse ? x + width * (1 - fraction) : x, y, width * fraction, height, color);
   }
-  function drawRevGauge(center, color, reverse, heat, overheated, value) {
+  function drawRevGauge(center, color, reverse, heat, overheated, charge) {
     const base = -34;
     const radius = 53;
     const start = Math.PI * 1.1;
@@ -773,8 +802,12 @@ function boot() {
 
     box(-78, -26, 156, 26, "#111827");
     box(-76, -24, 152, 22, color);
-    bar(-73, -21, 146, 16, value / 100, color, reverse);
-    label(String(value), reverse ? -89 : 89, -3, 32, "#f5f7ff", reverse ? "right" : "left");
+    const stocks = Math.floor(charge / CANCEL_STOCK);
+    const nextStock = charge === CANCEL_CAPACITY ? 1 : (charge % CANCEL_STOCK) / CANCEL_STOCK;
+    bar(-73, -21, 146, 16, nextStock, color, reverse);
+    box(-25, -20, 50, 14, "#111827");
+    label("CANCEL", 0, -9, 11, "#f5f7ff", "center");
+    label(String(stocks), reverse ? -89 : 89, -3, 32, "#f5f7ff", reverse ? "right" : "left");
     ctx.restore();
   }
   function strokePath(points, color, width) {
@@ -1054,20 +1087,23 @@ function boot() {
       const x = right ? 590 : 40;
       label(right ? (training ? "DUMMY" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
-      drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, player.revHeat, player.overheated, 0);
+      drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, player.revHeat, player.overheated, player.cancelCharge);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
     label(training ? "PRACTICE" : "LOCAL VERSUS", WIDTH / 2, 51, 17, "#eef0e8", "center");
+    if (!training) label(`${wins[0]}  –  ${wins[1]}`, WIDTH / 2, 77, 17, "#eef0e8", "center");
+    if (players.some((player) => player.cancelSlow)) {
+      label("SPC CANCEL", WIDTH / 2, 119, 18, "#ffd36b", "center");
+    }
     if (countdown > 0) {
       box(WIDTH / 2 - 48, 195, 96, 86, "#11151d");
       label(String(Math.ceil(countdown / 1000)), WIDTH / 2, 260, 64, "#eef0e8", "center");
     }
-    const defeated = players.filter((player) => player.health === 0);
-    if (defeated.length) {
+    if (roundResult) {
       box(245, 182, 470, 98, "#11151d");
-      const result = defeated.length === 2 ? "DRAW" : defeated[0] === players[0] ? "PLAYER 2 WINS" : "PLAYER 1 WINS";
-      label(result, WIDTH / 2, 226, 32, "#eef0e8", "center");
-      label("Reset round to play again", WIDTH / 2, 254, 16, "#eef0e8", "center");
+      label(roundResult, WIDTH / 2, 226, 29, "#eef0e8", "center");
+      const next = wins.includes(ROUNDS_TO_WIN) ? "Reset match to play again" : "Next round starting";
+      label(next, WIDTH / 2, 254, 16, "#eef0e8", "center");
     }
   }
   function drawTitleFire(width, height) {
@@ -1166,10 +1202,11 @@ function boot() {
     const { entry } = demo;
     const controls = bindings[0];
     const interval = 1000 / 60;
-    demo.elapsed += elapsed;
+    demo.elapsed += elapsed * (demo.fighters.some((player) => player.cancelSlow) ? CANCEL_TIME_SCALE : 1);
     if (!demo.fighters.length || demo.ticks >= 155) {
       demo.ticks = 0;
       demo.fighters = [fighter(810, "#72b9ff", 1), fighter(810 + (entry.distance ?? 54), "#ffab67", -1)];
+      if (entry.cancel) demo.fighters[0].cancelCharge = CANCEL_STOCK;
     }
     while (demo.elapsed >= interval) {
       const held = new Set();
@@ -1182,9 +1219,9 @@ function boot() {
         for (const action of entry.buttons) pressed.add(controls[action]);
       }
       if (entry.cancel && demo.ticks === 31) {
-        held.add(controls.down);
         pressed.add(controls.spc);
       }
+      if (entry.cancel && demo.ticks === 36) pressed.add(controls.heavyPunch);
       step(demo.fighters, held, pressed, true);
       demo.ticks++;
       demo.elapsed -= interval;
@@ -1219,16 +1256,35 @@ function boot() {
       requestAnimationFrame(frame);
       return;
     }
-    if (countdown > 0) {
+    if (roundResult) {
+      if (!wins.includes(ROUNDS_TO_WIN)) {
+        roundBreak -= elapsed;
+        if (roundBreak <= 0) reset(true);
+      }
+    } else if (countdown > 0) {
       countdown = Math.max(0, countdown - elapsed);
     } else if (!practiceMenu.open) {
-      accumulator += Math.min(100, elapsed);
+      const slowed = players.some((player) => player.cancelSlow);
+      accumulator += Math.min(100, elapsed) * (slowed ? CANCEL_TIME_SCALE : 1);
     }
     previous = time;
-    while (!practiceMenu.open && accumulator >= interval) {
+    while (!roundResult && !practiceMenu.open && accumulator >= interval) {
       if (players.every((player) => player.health > 0)) step(players, held, pressed, training, dummyBlocks.checked);
       pressed.clear();
       accumulator -= interval;
+      if (!training && players.some((player) => player.health === 0)) {
+        const winner = players.findIndex((player) => player.health > 0);
+        if (winner < 0) {
+          roundResult = "ROUND DRAW";
+        } else {
+          wins[winner]++;
+          const matchWon = wins[winner] === ROUNDS_TO_WIN;
+          roundResult = `PLAYER ${winner + 1} WINS THE ${matchWon ? "MATCH" : "ROUND"}`;
+          if (matchWon) resetButton.textContent = "Reset match";
+        }
+        roundBreak = ROUND_BREAK_MS;
+        accumulator = 0;
+      }
     }
     draw();
     updateFrameData();
