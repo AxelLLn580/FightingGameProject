@@ -590,6 +590,7 @@ function boot() {
   const leaderboardScreen = document.querySelector("#leaderboard-screen");
   const leaderboardButton = document.querySelector("#open-leaderboard");
   let account = null;
+  let accountsAvailable = false;
   let online = null;
   let onlineVersion = 0;
   let onlineLeave = Promise.resolve();
@@ -724,6 +725,18 @@ function boot() {
     if (!response.ok) throw new Error(data.error);
     return data;
   }
+
+  async function checkAccounts() {
+    accountStatus.textContent = "Checking account availability…";
+    try {
+      accountsAvailable = (await api("/api/capabilities")).accounts === true;
+    } catch {
+      accountsAvailable = false;
+    }
+    accountForm.hidden = !accountsAvailable;
+    accountStatus.textContent = accountsAvailable ? ""
+      : "Accounts and Online Play are unavailable on this build. Continue as guest to play.";
+  }
   const lookupForm = document.querySelector("#move-lookup");
   lookupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -775,7 +788,7 @@ function boot() {
   skipAccount.addEventListener("click", () => {
     accountPassword.value = "";
     accountDialog.close();
-    api("/api/logout", {}).catch(() => {});
+    if (accountsAvailable) api("/api/logout", {}).catch(() => {});
   });
   leaderboardButton.addEventListener("click", async () => {
     titleScreen.hidden = true;
@@ -959,6 +972,11 @@ function boot() {
       .then(() => api("/api/online", { leave: true })).catch(() => {});
   }
   document.querySelector("#open-online").addEventListener("click", () => {
+    if (!accountsAvailable) {
+      onlineStatus.textContent = "Online Play requires a connected account server. Training Room and Local Versus are available here.";
+      onlineDialog.showModal();
+      return;
+    }
     if (!account) {
       accountStatus.textContent = "Log in or create an account to play online.";
       accountDialog.showModal();
@@ -1751,6 +1769,7 @@ function boot() {
   }
   reset();
   accountDialog.showModal();
+  checkAccounts();
   requestAnimationFrame(frame);
 }
 

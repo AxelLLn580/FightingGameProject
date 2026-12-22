@@ -27,6 +27,9 @@ function createApp(localHandler) {
     response.type("css").send(fs.readFileSync(path.join(__dirname, "public", "styles.css")));
   });
   app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
+  app.get("/api/capabilities", (_request, response) => {
+    response.set("Cache-Control", "no-store").json({ accounts: Boolean(localHandler || process.env.GAME_SERVER_URL) });
+  });
   app.post("/api/move-lookup", express.json({ limit: "512b" }), (request, response) => {
     if (!request.is("application/json")) {
       return response.status(415).json({ error: "Send the move name as JSON." });

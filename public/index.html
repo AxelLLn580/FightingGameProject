@@ -44,14 +44,14 @@
   </main>
   <dialog id="account-dialog" aria-labelledby="account-title">
     <h2 id="account-title">Fighting-Verse account</h2>
-    <form id="account-form">
+    <form id="account-form" hidden>
       <label>Player name <input id="account-name" autocomplete="username" required maxlength="24"></label>
       <label>Password <input id="account-password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
       <button type="submit" value="login">Log in</button>
       <button type="submit" value="register">Create account</button>
     </form>
     <p id="account-status" role="status"></p>
-    <button id="skip-account" type="button">Skip</button>
+    <button id="skip-account" type="button">Continue as guest</button>
   </dialog>
   <dialog id="online-dialog" aria-labelledby="online-title">
     <h2 id="online-title">Online Play</h2>
