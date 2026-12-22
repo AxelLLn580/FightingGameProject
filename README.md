@@ -14,6 +14,8 @@ The Leaderboard lists accounts on that server and records completed online match
 
 Vercel uses the Express export in `server.js`. The HTML, CSS, and browser JavaScript are under `public/`. The home page, `/healthz`, and Tutorial move lookup work directly on Vercel. Set `GAME_SERVER_URL` to the HTTPS URL of the persistent game server to enable accounts, online matchmaking, and leaderboard data on that deployment.
 
+Keep local configuration in the ignored `.env` file and production values in Vercel's Environment Variables settings. Use a throwaway password for class testing. Choose **Skip** to demo guest play without creating an account.
+
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
 | Move | A / D | Left / Right |
