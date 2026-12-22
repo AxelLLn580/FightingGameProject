@@ -48,6 +48,11 @@
     #move-list button:hover { border-color: #9aefda; }
     #move-demo { width: min(640px, calc(100% - 32px)); }
     #move-demo canvas { margin: 12px 0; }
+    #account-dialog input { width: 100%; margin-top: 4px; padding: 6px; font: inherit; }
+    #account-dialog p, #online-dialog p { margin: 8px 0; }
+    #leaderboard-screen table { width: 100%; border-collapse: collapse; }
+    #leaderboard-screen th, #leaderboard-screen td { padding: 8px; text-align: left; border-bottom: 1px solid #637392; }
+    #game-screen[data-online] #control-guide div:nth-child(2) { display: none; }
   </style>
   <script defer src="game.js"></script>
 </head>
@@ -56,10 +61,11 @@
     <canvas id="title-scene" aria-hidden="true"></canvas>
     <h1>FIGHTING-VERSE</h1>
     <nav id="main-menu" aria-label="Main menu">
-      <button type="button" disabled>Online Play <small>Coming soon</small></button>
+      <button id="open-online" type="button">Online Play</button>
       <button id="open-versus" type="button">Local Versus</button>
       <button id="open-training" type="button">Training Room</button>
       <button id="open-tutorial" type="button">Tutorial</button>
+      <button id="open-leaderboard" type="button">Leaderboard</button>
       <button id="open-options" type="button">Options</button>
     </nav>
     <nav id="versus-setup" aria-label="Local Versus choices" hidden>
@@ -84,6 +90,30 @@
         <footer><button id="reset-bindings" type="button">Reset defaults</button> <button type="submit">Done</button></footer>
       </form>
     </dialog>
+  </main>
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <h2 id="account-title">Fighting-Verse account</h2>
+    <form id="account-form">
+      <label>Player name <input id="account-name" autocomplete="username" required maxlength="24"></label>
+      <label>Password <input id="account-password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
+      <button type="submit" value="login">Log in</button>
+      <button type="submit" value="register">Create account</button>
+    </form>
+    <p id="account-status" role="status"></p>
+    <button id="skip-account" type="button">Skip</button>
+  </dialog>
+  <dialog id="online-dialog" aria-labelledby="online-title">
+    <h2 id="online-title">Online Play</h2>
+    <p id="online-status" role="status"></p>
+    <button id="leave-queue" type="button">Back</button>
+  </dialog>
+  <main id="leaderboard-screen" hidden>
+    <header><h1>Leaderboard</h1><button id="leaderboard-back" type="button">Main menu</button></header>
+    <p id="leaderboard-status" role="status"></p>
+    <table>
+      <thead><tr><th scope="col">Player</th><th scope="col">Matches</th><th scope="col">Wins</th><th scope="col">Losses</th></tr></thead>
+      <tbody id="leaderboard-rows"></tbody>
+    </table>
   </main>
   <main id="tutorial-screen" hidden>
     <header><h1>Move List</h1><button id="tutorial-home" type="button">Main menu</button></header>

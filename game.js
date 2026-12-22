@@ -75,6 +75,7 @@ const bindings = [
   { left: "KeyA", right: "KeyD", jump: "KeyW", down: "KeyS", lightPunch: "KeyJ", heavyPunch: "KeyI", lightKick: "KeyK", heavyKick: "KeyL", spc: "KeyO" },
   { left: "ArrowLeft", right: "ArrowRight", jump: "ArrowUp", down: "ArrowDown", lightPunch: "Numpad4", heavyPunch: "Numpad8", lightKick: "Numpad5", heavyKick: "Numpad6", spc: "Numpad7" },
 ];
+const BINDABLE_KEY = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Left|Right|Up|Down)|Space|BracketLeft|BracketRight|Comma|Period|Semicolon|Quote|Slash|Backslash|Minus|Equal)$/;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const grounded = (fighter) => fighter.y === FLOOR;
 
@@ -566,6 +567,20 @@ function boot() {
   const titleCanvas = document.querySelector("#title-scene");
   const titleContext = titleCanvas.getContext("2d");
   const titleOptions = document.querySelector("#title-options");
+  const accountDialog = document.querySelector("#account-dialog");
+  const accountForm = document.querySelector("#account-form");
+  const accountStatus = document.querySelector("#account-status");
+  const accountPassword = document.querySelector("#account-password");
+  const skipAccount = document.querySelector("#skip-account");
+  const onlineDialog = document.querySelector("#online-dialog");
+  const onlineStatus = document.querySelector("#online-status");
+  const leaderboardScreen = document.querySelector("#leaderboard-screen");
+  const leaderboardButton = document.querySelector("#open-leaderboard");
+  let account = null;
+  let online = null;
+  let onlineVersion = 0;
+  let onlineLeave = Promise.resolve();
+  let layoutSave = Promise.resolve();
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const bindingRows = document.querySelector("#binding-rows");
   const bindingStatus = document.querySelector("#binding-status");
@@ -577,7 +592,7 @@ function boot() {
   };
   const defaultBindings = bindings.map((player) => ({ ...player }));
   const storageKey = "fighting-verse-keyboard";
-  const bindable = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Left|Right|Up|Down)|Space|BracketLeft|BracketRight|Comma|Period|Semicolon|Quote|Slash|Backslash|Minus|Equal)$/;
+  const bindable = BINDABLE_KEY;
   let pendingBinding = null;
   const trainingButton = document.querySelector("#open-training");
   const titleFighters = [fighter(0, "#72b9ff", 1), fighter(0, "#ffab67", -1)];
@@ -671,6 +686,13 @@ function boot() {
   }
   function saveBindings(message) {
     refreshBindings();
+    if (account) {
+      const layout = bindings.map((player) => ({ ...player }));
+      bindingStatus.textContent = message;
+      layoutSave = layoutSave.catch(() => {}).then(() => api("/api/layout", { layout }))
+        .catch(() => { bindingStatus.textContent = "Controls changed for this session. Account save failed."; });
+      return;
+    }
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(bindings));
       bindingStatus.textContent = message;
@@ -678,6 +700,80 @@ function boot() {
       bindingStatus.textContent = `${message} Available for this session.`;
     }
   }
+
+  async function api(route, body) {
+    if (window.location.protocol === "file:") throw new Error("Start the game server to use accounts and online play.");
+    const options = body === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    };
+    const response = await fetch(route, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    return data;
+  }
+
+  accountForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const action = event.submitter?.value === "register" ? "register" : "login";
+    const buttons = accountForm.querySelectorAll("button");
+    buttons.forEach((button) => { button.disabled = true; });
+    skipAccount.disabled = true;
+    accountStatus.textContent = "";
+    try {
+      account = await api(`/api/${action}`, {
+        name: document.querySelector("#account-name").value, password: accountPassword.value,
+      });
+      if (account.layout) {
+        const layout = account.layout.map((player) => Object.fromEntries(
+          Object.keys(bindingActions).map((key) => [key, player?.[key]])));
+        const codes = layout.flatMap(Object.values);
+        if (codes.length === keys.size && codes.every((code) => typeof code === "string" && bindable.test(code))
+          && new Set(codes).size === codes.length) applyBindings(layout);
+      } else {
+        saveBindings("Controls saved.");
+      }
+      refreshBindings();
+      accountPassword.value = "";
+      accountDialog.close();
+    } catch (error) {
+      accountStatus.textContent = error.message;
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+      skipAccount.disabled = false;
+    }
+  });
+  accountDialog.addEventListener("cancel", (event) => event.preventDefault());
+  skipAccount.addEventListener("click", () => {
+    accountPassword.value = "";
+    accountDialog.close();
+    api("/api/logout", {}).catch(() => {});
+  });
+  leaderboardButton.addEventListener("click", async () => {
+    titleScreen.hidden = true;
+    leaderboardScreen.hidden = false;
+    document.querySelector("#leaderboard-back").focus();
+    const status = document.querySelector("#leaderboard-status");
+    const rows = document.querySelector("#leaderboard-rows");
+    rows.replaceChildren();
+    status.textContent = "Loading leaderboard…";
+    try {
+      const data = await api("/api/leaderboard");
+      status.textContent = data.length ? "" : "No accounts yet.";
+      for (const player of data) {
+        const row = rows.insertRow();
+        for (const value of [player.name, player.matches, player.wins, player.losses]) {
+          row.insertCell().textContent = String(value);
+        }
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  document.querySelector("#leaderboard-back").addEventListener("click", () => {
+    leaderboardScreen.hidden = true;
+    titleScreen.hidden = false;
+    leaderboardButton.focus();
+  });
   for (const [action, label] of Object.entries(bindingActions)) {
     const row = bindingRows.insertRow();
     const heading = document.createElement("th");
@@ -817,10 +913,86 @@ function boot() {
     versusSetup.hidden = true;
     difficultyMenu.hidden = true;
     gameScreen.hidden = false;
+    delete gameScreen.dataset.online;
+    mode.hidden = false;
+    resetButton.hidden = false;
     mode.textContent = training ? "Switch to local versus" : "Switch to practice";
     practiceHint.hidden = !training;
     reset();
     canvas.focus();
+  }
+  function leaveOnline() {
+    if (!online) return;
+    const request = online.request;
+    onlineVersion++;
+    online = null;
+    onlineLeave = Promise.resolve(request).catch(() => {})
+      .then(() => api("/api/online", { leave: true })).catch(() => {});
+  }
+  document.querySelector("#open-online").addEventListener("click", () => {
+    if (!account) {
+      accountStatus.textContent = "Log in or create an account to play online.";
+      accountDialog.showModal();
+      return;
+    }
+    online = { version: ++onlineVersion, pending: false, at: 0, match: null };
+    onlineStatus.textContent = "Looking for an opponent…";
+    onlineDialog.showModal();
+  });
+  function leaveQueue() {
+    leaveOnline();
+    onlineDialog.close();
+  }
+  document.querySelector("#leave-queue").addEventListener("click", leaveQueue);
+  onlineDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    leaveQueue();
+  });
+  async function pollOnline(time) {
+    if (!online || online.pending || time < online.at || online.match?.finished) return;
+    const session = online;
+    session.pending = true;
+    session.at = time + 40;
+    const actionsFor = (inputs) => Object.keys(bindings[0]).filter((name) => inputs.has(bindings[0][name]));
+    const input = { held: actionsFor(held), pressed: actionsFor(pressed) };
+    pressed.clear();
+    try {
+      await onlineLeave;
+      if (session.version !== onlineVersion) return;
+      session.request = api("/api/online", input);
+      const data = await session.request;
+      if (session.version !== onlineVersion) return;
+      if (data.waiting) return;
+      if (!session.match) {
+        onlineDialog.close();
+        startGame(false);
+        mode.hidden = true;
+        resetButton.hidden = true;
+        gameScreen.dataset.online = "true";
+      }
+      session.match = data;
+      players = data.players;
+      players.forEach((player, index) => {
+        player.delayedPresses = new Set();
+        if (player.grabbed) {
+          const attacker = players[1 - index];
+          Object.assign(player.grabbed, { attacker, attack: attacker.attack });
+          if (attacker.attack) attacker.attack.grabTarget = player;
+        }
+      });
+      countdown = data.countdown;
+      roundResult = data.result;
+      wins = data.wins;
+    } catch (error) {
+      if (session.version !== onlineVersion) return;
+      leaveOnline();
+      gameScreen.hidden = true;
+      titleScreen.hidden = false;
+      onlineStatus.textContent = error.message;
+      if (!onlineDialog.open) onlineDialog.showModal();
+    } finally {
+      session.pending = false;
+    }
   }
   trainingButton.addEventListener("click", () => startGame(true));
   const openVersusSetup = () => {
@@ -868,6 +1040,7 @@ function boot() {
     pointer.y = 0;
   });
   document.querySelector("#home").addEventListener("click", () => {
+    leaveOnline();
     gameScreen.hidden = true;
     titleScreen.hidden = false;
     held.clear();
@@ -1321,12 +1494,13 @@ function boot() {
     players.forEach((player, index) => {
       const right = index === 1;
       const x = right ? 590 : 40;
-      label(right ? (training ? "DUMMY" : cpu ? "CPU" : "PLAYER 2") : "PLAYER 1", right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
+      const name = online?.match?.names[index] ?? (right ? (training ? "DUMMY" : cpu ? "CPU" : "PLAYER 2") : "PLAYER 1");
+      label(name, right ? 920 : 40, 42, 17, player.color, right ? "right" : "left");
       bar(x, 51, 330, 19, player.health / MAX_HEALTH, player.color, right);
       drawRevGauge(right ? WIDTH - 84 : 84, player.color, right, player.revHeat, player.overheated, player.cancelCharge);
       if (player.combo > 1) label(`${player.combo} HIT COMBO`, right ? 920 : 40, 141, 23, player.color, right ? "right" : "left");
     });
-    label(training ? "PRACTICE" : cpu ? `CPU · ${cpuDifficulty.label.toUpperCase()}` : "LOCAL VERSUS",
+    label(online?.match ? `ONLINE · ${online.match.seconds}` : training ? "PRACTICE" : cpu ? `CPU · ${cpuDifficulty.label.toUpperCase()}` : "LOCAL VERSUS",
       WIDTH / 2, 51, 17, "#eef0e8", "center");
     if (!training) label(`${wins[0]}  –  ${wins[1]}`, WIDTH / 2, 77, 17, "#eef0e8", "center");
     if (players.some((player) => player.cancelSlow)) {
@@ -1342,7 +1516,8 @@ function boot() {
     if (roundResult) {
       box(245, 182, 470, 98, "#11151d");
       label(roundResult, WIDTH / 2, 226, 29, "#eef0e8", "center");
-      const next = wins.includes(ROUNDS_TO_WIN) ? "Reset match to play again" : "Next round starting";
+      const next = online?.match?.finished ? "Return to the main menu"
+        : wins.includes(ROUNDS_TO_WIN) ? "Reset match to play again" : "Next round starting";
       label(next, WIDTH / 2, 254, 16, "#eef0e8", "center");
     }
   }
@@ -1497,10 +1672,17 @@ function boot() {
   function frame(time) {
     const interval = 1000 / 60;
     const elapsed = time - (previous ?? time);
+    if (online) pollOnline(time);
     if (gameScreen.hidden) {
       previous = time;
       if (!titleScreen.hidden) drawTitle(Math.min(100, elapsed));
       if (demoDialog.open && demo) drawMoveDemo(Math.min(100, elapsed));
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (online?.match) {
+      previous = time;
+      draw();
       requestAnimationFrame(frame);
       return;
     }
@@ -1539,7 +1721,9 @@ function boot() {
     requestAnimationFrame(frame);
   }
   reset();
+  accountDialog.showModal();
   requestAnimationFrame(frame);
 }
 
 if (typeof document !== "undefined") boot();
+if (typeof module !== "undefined") module.exports = { fighter, step, bindings, BINDABLE_KEY };

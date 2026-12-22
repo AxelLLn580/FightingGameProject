@@ -2,7 +2,13 @@
 
 Fighting-Verse is an original 2D fighting game prototype with combo chains, directional blocking, and meter cancels.
 
-Open `index.html` in a desktop browser. Choose **Training Room** to practice with a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
+Open `index.html` in a desktop browser and choose **Skip** for offline play. **Training Room** has a stationary dummy. **Local Versus** offers a two-player match on one keyboard or a CPU opponent on Easy, Medium, or Hard.
+
+## Accounts and online play
+
+Run `node server.js` and open `http://localhost:8080` in a desktop browser. Create an account or log in to save your keyboard layouts and join online matchmaking. Both online players use their own Player 1 bindings. Two accounts must connect to the same running server to find a match.
+
+The Leaderboard lists accounts on that server and records completed online matches, forfeits, and disconnect wins. The server stores accounts, layouts, and results in `data/accounts.json`. For access over the internet, host the server behind HTTPS and set `SECURE_COOKIES=1`.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
