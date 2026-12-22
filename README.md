@@ -23,6 +23,8 @@ Press **Light Punch + Heavy Punch** after either motion for its EX version. EX P
 
 Press **down → back + kick** for a dive kick. On the ground, light is a short low slide and heavy is a longer mid slide. In the air, light dives steeply at a slower speed and heavy dives faster at a shallower angle.
 
+Press **down → back + both kicks** for the EX dive kick. The grounded EX rushes across the screen and stops when it hits or is blocked. The air EX hits up to three times and launches on its final hit.
+
 Hold away from the opponent to block high and mid attacks. Hold down and away to block low attacks. For Player 1, that's **A** and **A + S** when facing right, or **D** and **D + S** when facing left. Light punch hits high, heavy punch hits mid, and both kicks hit mid when standing and low when crouching.
 
 Try **light punch → light kick → heavy punch → heavy kick**. Press each input as the previous strike connects. After landing a hit, hold down and tap SPC to spend 50 meter and end your move early. Standalone SPC is reserved for a future action. Consecutive hits deal progressively less damage.

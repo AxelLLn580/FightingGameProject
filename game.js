@@ -39,10 +39,12 @@ const diveKicks = {
   ground: {
     lightKick: { name: "lightGroundDiveKick", startup: 8, active: 6, total: 29, range: 75, damage: 16, stun: 20, rank: 5, height: "low", kick: true, slideDistance: 50, knockdown: true },
     heavyKick: { name: "heavyGroundDiveKick", startup: 13, active: 9, total: 41, range: 87, damage: 25, stun: 25, rank: 5, height: "mid", kick: true, slideDistance: 125, knockdown: true },
+    ex: { name: "exGroundDiveKick", startup: 6, active: 24, total: 44, range: 74, damage: 32, stun: 30, rank: 5, height: "mid", kick: true, slideDistance: 576, stopOnContact: true, knockdown: true, enhanced: true },
   },
   air: {
     lightKick: { name: "lightAirDiveKick", startup: 5, active: 26, total: 39, range: 72, damage: 18, stun: 21, rank: 5, height: "mid", kick: true, travel: 4, descent: 8, knockdown: true },
     heavyKick: { name: "heavyAirDiveKick", startup: 7, active: 32, total: 49, range: 81, damage: 27, stun: 25, rank: 5, height: "mid", kick: true, travel: 9, descent: 6, knockdown: true },
+    ex: { name: "exAirDiveKick", startup: 5, active: 32, total: 49, range: 83, damage: 13, stun: 25, rank: 5, height: "mid", kick: true, travel: 10, descent: 7, hitLimit: 3, hitInterval: 4, launch: 10, enhanced: true },
   },
 };
 const bindings = [
@@ -125,7 +127,7 @@ function updateFighter(player, opponent, controls, held, pressed) {
     player.motionSpecial = projectiles;
   }
   const pending = player.buffer;
-  if (pending?.chordFrames && pressed.has(pending.otherPunch)) {
+  if (pending?.chordFrames && pressed.has(pending.otherButton)) {
     pending.special = pending.enhanced;
     pending.chordFrames = 0;
   } else {
@@ -139,11 +141,14 @@ function updateFighter(player, opponent, controls, held, pressed) {
       player.buffer = { name, special, frames: special ? SPECIAL_BUFFER_FRAMES : 9 };
       if (special) {
         if (family.ex) {
-          const otherPunch = name === "lightPunch" ? controls.heavyPunch : controls.lightPunch;
-          if (pressed.has(otherPunch)) {
+          const otherAction = special.kick
+            ? (name === "lightKick" ? "heavyKick" : "lightKick")
+            : (name === "lightPunch" ? "heavyPunch" : "lightPunch");
+          const otherButton = controls[otherAction];
+          if (pressed.has(otherButton)) {
             player.buffer.special = family.ex;
           } else {
-            Object.assign(player.buffer, { otherPunch, enhanced: family.ex, chordFrames: EX_CHORD_FRAMES });
+            Object.assign(player.buffer, { otherButton, enhanced: family.ex, chordFrames: EX_CHORD_FRAMES });
           }
         }
         player.motionFrames = 0;
@@ -169,21 +174,23 @@ function updateFighter(player, opponent, controls, held, pressed) {
     const move = special || (player.crouching && normal.crouchHeight ? { ...normal, height: normal.crouchHeight } : normal);
     const current = player.attack;
     const launchFollowUp = current?.move.launch && !special
-      && current.age >= current.move.startup + current.move.active;
+      && (current.move.hitLimit ? current.spent : current.age >= current.move.startup + current.move.active);
     const chain = current?.hit && (move.rank > current.move.rank || launchFollowUp);
     if ((!player.attack || chain) && (!special || grounded(player) !== Boolean(special.descent))) {
       const record = { name: special ? move.name : name, move, contactAge: move.startup, damage: move.damage };
-      player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false };
+      player.attack = { name: record.name, move, record, age: 0, hit: false, spent: false, hits: 0, nextHitAge: 0 };
       player.lastMove = record;
       player.buffer = null;
     }
   }
-  const launchAttack = player.attack?.move.launch;
+  const launchAttack = player.attack?.move.launch && !player.attack.move.descent;
   const dive = player.attack?.move;
-  if ((dive?.slideDistance || dive?.travel) && active(player.attack) && grounded(player) !== Boolean(dive.descent)) {
+  const diveStopped = player.attack?.spent && (dive?.stopOnContact || dive?.hitLimit);
+  if ((dive?.slideDistance || dive?.travel) && !diveStopped
+    && active(player.attack) && grounded(player) !== Boolean(dive.descent)) {
     const speed = dive.slideDistance ? dive.slideDistance / dive.active : dive.travel;
     player.x += player.facing * speed;
-    if (dive.descent) player.vy = dive.descent;
+    if (dive.descent) player.vy = dive.hitLimit && player.attack.hits ? 1.25 : dive.descent;
   }
   if (launchAttack && grounded(player) && pressed.has(controls.jump)) {
     player.vy = -12;
@@ -208,12 +215,15 @@ function hitStun(move, contactAge) {
 
 function contact(from, to, controls, held, autoBlock = false) {
   const attack = from.attack;
-  if (!active(attack) || attack.spent || to.knockedDown) return null;
+  if (!active(attack) || attack.spent || attack.age < attack.nextHitAge || to.knockedDown) return null;
   if (attack.move.descent && grounded(from)) return null;
   const distance = (to.x - from.x) * from.facing;
   if (distance < -12 || distance > attack.move.range || Math.abs(to.y - from.y) > 57) return null;
-  attack.spent = true;
-  return makeHit(from, to, attack, attack.age, from.facing, controls, held, autoBlock);
+  const hit = makeHit(from, to, attack, attack.age, from.facing, controls, held, autoBlock);
+  attack.hits++;
+  attack.spent = hit.blocked || attack.hits >= (attack.move.hitLimit ?? 1);
+  attack.nextHitAge = attack.age + (attack.move.hitInterval ?? 0);
+  return hit;
 }
 
 function makeHit(from, to, attack, age, direction, controls, held, autoBlock) {
@@ -275,7 +285,7 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   from.meter = Math.min(100, from.meter + 9);
   to.meter = Math.min(100, to.meter + 5);
   const damage = Math.min(to.health, Math.ceil(move.damage * Math.max(0.35, 1 - (from.combo - 1) * 0.12)));
-  record.damage = damage;
+  record.damage = move.hitLimit && attack.hits > 1 ? record.damage + damage : damage;
   to.health -= damage;
   to.attack = null;
   to.blockstun = false;
@@ -285,7 +295,10 @@ function resolveHit({ from, to, attack, age, direction, blocked }) {
   to.uppercutFall = uppercutFall;
   to.forwardFall = Boolean(move.slideDistance);
   to.stun = hitStun(move, age);
-  if (move.launch) {
+  if (move.hitLimit && !attack.spent) {
+    from.y = Math.min(from.y, FLOOR - 12);
+    from.vy = 0;
+  } else if (move.launch) {
     to.vy = -move.launch;
   } else if (!to.knockedDown && !grounded(to)) {
     to.vy = Math.min(to.vy, -3);
@@ -513,6 +526,10 @@ function boot() {
         description: "Dives slowly at a steep angle and knocks the opponent down.", motion: ["down", "left"], air: true, distance: 105 },
       { title: "Heavy Air Dive Kick", buttons: ["heavyKick"], input: "In air: Down → Back + Heavy Kick",
         description: "Dives faster at a shallower angle and knocks the opponent down.", motion: ["down", "left"], air: true, distance: 150 },
+      { title: "EX Ground Dive Kick", buttons: ["lightKick", "heavyKick"], input: "Down → Back + both kicks",
+        description: "Rushes across the screen, stopping on contact. A clean hit knocks the opponent down.", motion: ["down", "left"], distance: 280 },
+      { title: "EX Air Dive Kick", buttons: ["lightKick", "heavyKick"], input: "In air: Down → Back + both kicks",
+        description: "Hits up to three times. The final hit launches the opponent for a follow-up.", motion: ["down", "left"], air: true, distance: 150 },
     ],
     "Meter Cancel": [
       { title: "Meter Cancel", buttons: ["lightPunch"], input: "On hit: Down + SPC",
@@ -775,9 +792,12 @@ function boot() {
     head[0] += away * 18 * arch;
     head[1] += 3 * arch;
     const sliding = !airborne && attack?.move.slideDistance;
-    const slideProgress = sliding
-      ? clamp(Math.min(attack.age / attack.move.startup,
-        (attack.move.startup + attack.move.active + 8 - attack.age) / 8), 0, 1) : 0;
+    let slideProgress = 0;
+    if (sliding) {
+      const slideEnd = attack.move.stopOnContact && attack.spent
+        ? attack.record.contactAge : attack.move.startup + attack.move.active;
+      slideProgress = clamp(Math.min(attack.age / attack.move.startup, (slideEnd + 8 - attack.age) / 8), 0, 1);
+    }
     const slideBlend = slideProgress * slideProgress * (3 - 2 * slideProgress);
     const diving = airborne && Boolean(attack?.move.descent);
     const diveBlend = diving ? clamp(attack.age / attack.move.startup, 0, 1) : 0;
@@ -820,11 +840,11 @@ function boot() {
     const lightKickSide = color === "#72b9ff" ? 1 : -1;
     const lightKick = kick && attack.name.startsWith("light");
     const kickSide = lightKick ? lightKickSide : -lightKickSide;
-    const risingPunch = attack?.move.rise || attack?.move.launch;
+    const risingPunch = !kick && (attack?.move.rise || attack?.move.launch);
     const punchSide = attack?.name === "lightPunch" || attack?.name === "lightDragonPunch" ? -1 : 1;
-    if (sliding && active(attack)) {
+    if (sliding && active(attack) && !(attack.move.stopOnContact && attack.spent)) {
       ctx.globalAlpha = 0.45;
-      strokePath([[-56, -3], [-21, -3]], color, 2);
+      strokePath([[-56, -3], [-21, -3]], attack.move.enhanced ? "#ffd36b" : color, 2);
       strokePath([[-46, -8], [-31, -8]], "#eef0e8", 1);
       ctx.globalAlpha = 1;
     } else if (!sliding && release > 0.45 && !attack.move.speed) {
